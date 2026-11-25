@@ -13,6 +13,7 @@ import numpy as np
 from shadow_sfyg_locomotion import Samples, Coordinates, subscribe
 from sfyg_lifecycle import Lifecycle, CommandRejected, load_bundle, sdk_packet
 from sfyg_arm_guard import ArmGuard
+from sfyg_robot_cmd_log import RobotCmdLog
 from sfyg_supported_prepare import SupportedPrepare, RECORDED, configuration
 
 
@@ -31,8 +32,14 @@ class MotorLease:
     Best-effort host watchdog, NOT a replacement for robot-side command timeout
     or the physical emergency stop. SDK/network failure can prevent delivery.
     """
-    def __init__(self, send, samples, coords, kd, clock=time.monotonic, arm_guard=None):
+    def __init__(self, send, samples, coords, kd, clock=time.monotonic, arm_guard=None, *, recorder=None):
+        if recorder is not None and send is not None:
+            raise ValueError("A dry-run cannot have a hardware sender")
+        if recorder is not None:
+            send = make_sender(intercept=recorder.record)
         self.send, self.samples, self.coords, self.clock = send, samples, coords, clock
+        self.recorder = recorder
+        self.record_error = None
         self.arm_guard = arm_guard
         self.kd = list(kd)
         self.lock = threading.Lock()
@@ -80,9 +87,11 @@ class MotorLease:
             now = self.clock()
             if now > self.deadline:
                 self.fault = self.fault or "motor lease expired"
-            if self.joy_at is None or now-self.joy_at > 2.:
+            joy_at = self.joy_at
+            if self.recorder is None and (joy_at is None or now-joy_at > 2.):
                 self.fault = self.fault or "remote heartbeat missing"
             packet = self.packet
+        fresh = None
         try:
             if self.arm_guard:
                 self.arm_guard.check()
@@ -92,11 +101,15 @@ class MotorLease:
         except Exception as exc:
             self.abort(exc)
         with self.lock:
-            failed = self.fault is not None
-        if failed:
+            fault = self.fault
+        if fault is not None:
             packet = dict(q=packet["q"], kp=[0.]*10, kd=self.kd, state="FAULT")
-        self.send(sdk_packet(packet, self.coords))
-        self.sent += 1
+        wire = sdk_packet(packet, self.coords)
+        if self.recorder is not None:
+            self.send(wire, fresh, packet["state"], fault, joy_at)
+        else:
+            self.send(wire)
+            self.sent += 1
 
     def start(self):
         def loop():
@@ -106,6 +119,9 @@ class MotorLease:
                     self.pump()
                 except Exception as exc:
                     self.abort(f"publisher: {exc}")
+                    if self.recorder is not None:
+                        self.record_error = f"dry-run publisher: {exc}"
+                        return
                 due += .005
                 if self.clock()-due > .02:
                     self.abort("publisher scheduling deadline")
@@ -121,18 +137,25 @@ class MotorLease:
             time.sleep(1.)
         self.closed.set()
         if self.thread:
-            self.thread.join(timeout=2.)
+            self.thread.join(timeout=2. if self.recorder is None else None)
 
 
-def make_sender(robot):
+def make_sender(robot=None, *, intercept=None):
+    """Pack once in SDK order. Bind exactly one destination before the loop starts."""
+    if (robot is None) == (intercept is None):
+        raise ValueError("Select exactly one RobotCmd destination")
     from limxsdk import datatypes
-    def send(packet):
+    publish = robot.publishRobotCmd if intercept is None else intercept
+    def send(packet, *audit_context):
         msg = datatypes.RobotCmd()
-        msg.mode = [0.]*10
+        # Explicit TRON2 SDK wire fields; no parallel-joint conversion.
+        msg.stamp = time.time_ns()
+        msg.mode = [0]*10
+        msg.parallel_solve_required = [False]*10
         msg.motor_names = [""]*10
         msg.q, msg.Kp, msg.Kd = packet["q"], packet["kp"], packet["kd"]
         msg.dq, msg.tau = [0.]*10, [0.]*10
-        if robot.publishRobotCmd(msg) is False:
+        if publish(msg, *audit_context) is False:
             raise RuntimeError("SDK rejected motor command")
     return send
 
@@ -227,6 +250,9 @@ def run_preview(args):
 
 
 def run(args):
+    dry_run = getattr(args, "dry_run", False)
+    if dry_run and (args.execute or getattr(args, "preview_suspended", False)):
+        raise ValueError("--dry-run is exclusive with --execute and --preview-suspended")
     if getattr(args, "preview_suspended", False):
         if args.execute:
             raise ValueError("Suspended preview cannot enable motor execution")
@@ -247,17 +273,34 @@ def run(args):
     out.mkdir(parents=True, exist_ok=False)
     (out/"interface.json").write_text(json.dumps(dict(
         policy_sha256=cfg["policy_sha256"], checkpoint=cfg["checkpoint_path"],
-        motor_output=args.execute, preflight=profile, coordinates=coords.config,
+        motor_output=args.execute, dry_run=dry_run, robot_ip=args.robot_ip,
+        preflight=profile, coordinates=coords.config,
+        coordinate_source=str(args.preflight or "identity_unverified"),
         policy_period_s=.02, publisher_period_s=.005, host_lease_s=.06,
         previous_action="requested action after startup blend, before torque projection; raw actor in steady policy",
         prepare_target=ctl.default.tolist(), suspended_prepare=suspended is not None,
         policy_handoff_allowed=allow_policy, hardware_acceptance=False), indent=2), encoding="utf-8")
+    if dry_run:
+        with (out/"robot_cmd.jsonl").open("x", encoding="utf-8", buffering=1) as stream:
+            recorder = RobotCmdLog(stream, coords, ctl.effort)
+            return run_connected(args, ctl, coords, None, recorder)
+    return run_connected(args, ctl, coords, arm_guard, None)
+
+
+def run_connected(args, ctl, coords, arm_guard, recorder):
+    out = args.output_dir
     samples = Samples()
     robot = subscribe(args.robot_ip, samples)
-    lease = MotorLease(make_sender(robot), samples, coords, ctl.kd, arm_guard=arm_guard) if args.execute else None
+    lease = None
+    if recorder is not None:
+        lease = MotorLease(None, samples, coords, ctl.kd, recorder=recorder)
+    elif args.execute:
+        lease = MotorLease(make_sender(robot), samples, coords, ctl.kd, arm_guard=arm_guard)
     if lease:
         if robot.subscribeSensorJoy(lease.joystick) is False:
-            raise RuntimeError("SDK joystick subscription failed")
+            if args.execute:
+                raise RuntimeError("SDK joystick subscription failed")
+            print("[DRY-RUN] SDK joystick subscription failed; remote age will be unavailable.", flush=True)
     commands = queue.Queue()
     def read_commands():
         try:
@@ -275,7 +318,9 @@ def run(args):
         commands.put("abort")
     old_handlers = {s: signal.signal(s, interrupt) for s in (signal.SIGINT, signal.SIGTERM)}
     print("[SFYG] motor_output=", args.execute, "output=", out, flush=True)
-    prepare_command = "prepare suspended" if suspended is not None else "prepare supported"
+    if recorder is not None:
+        print("[DRY-RUN] Intercepting RobotCmd; zero hardware publishes. Log:", out/"robot_cmd.jsonl", flush=True)
+    prepare_command = "prepare suspended" if ctl.suspended is not None else "prepare supported"
     print(f"Commands (Enter): {prepare_command} | start grounded | vx 0.15 | stop | release supported | abort | quit", flush=True)
     print("WAIT sends no motor commands. Remote L1+square/cross aborts; terminal stop ramps to zero policy.", flush=True)
     start_wait = time.monotonic()
@@ -324,9 +369,9 @@ def run(args):
                         event = mapping.get(input_line)
                         if event is None:
                             print("Unknown command", flush=True)
-                if lease and event in {"prepare_supported", "prepare_suspended"} and (lease.joy_at is None or now-lease.joy_at > 2.):
+                if args.execute and event in {"prepare_supported", "prepare_suspended"} and (lease.joy_at is None or now-lease.joy_at > 2.):
                     raise RuntimeError("No live remote heartbeat; prepare refused")
-                if lease and event in {"prepare_supported", "prepare_suspended", "start_grounded"}:
+                if args.execute and event in {"prepare_supported", "prepare_suspended", "start_grounded"}:
                     arm_guard.check()
                 rejected = None
                 try:
@@ -337,6 +382,8 @@ def run(args):
                     packet = ctl.tick(now-start, q, dq, angular, gravity)
                 if lease and ctl.state != "WAIT":
                     lease.renew(packet, now)
+                if recorder is not None:
+                    recorder.display(now)
                 status = (ctl.state, ctl.ready)
                 if status != last_status:
                     print(f"[STATE] {ctl.state} preparation_settled={ctl.ready}", flush=True)
@@ -364,14 +411,21 @@ def run(args):
     finally:
         if lease:
             lease.close()
+            if lease.record_error:
+                reason = lease.record_error
+                ctl.fault(reason, 0. if start is None else time.monotonic()-start)
         for sig, handler in old_handlers.items():
             signal.signal(sig, handler)
         summary = dict(completed=reason == "completed", state=ctl.state, reason=reason, frames=frames,
                        motor_output=args.execute, events=ctl.events, hardware_acceptance=False,
                        publish_count=0 if lease is None else lease.sent,
                        watchdog_reason=None if lease is None or lease.fault == "shutdown damping" else lease.fault)
+        if recorder is not None:
+            summary.update(dry_run=True, **recorder.summary())
         (out/"summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
         print("[SUMMARY]", summary, flush=True)
+    if lease and lease.record_error:
+        raise RuntimeError(lease.record_error)
 
 
 def main():
@@ -382,6 +436,8 @@ def main():
     parser.add_argument("--preflight", type=Path, help="Coordinates for preview; reviewed hardware checks for execution")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--execute", action="store_true", help="Enable motor publishing AFTER explicit prepare command")
+    mode.add_argument("--dry-run", action="store_true",
+                      help="Intercept and record final SDK RobotCmd messages at the publisher; zero motor output")
     mode.add_argument("--preview-suspended", action="store_true",
                       help="Collect 10 seconds of feedback, write the suspended preview, and exit")
     parser.add_argument("--arm_status_file", type=Path, help="Required for execute: live same-host arm HOLD heartbeat")

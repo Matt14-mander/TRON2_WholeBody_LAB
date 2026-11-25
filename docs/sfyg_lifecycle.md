@@ -8,6 +8,32 @@
 现在必须提供 `--arm_status_file` 并持续收到同主机机械臂 HOLD 心跳；先启动臂、再启动腿，
 退出先腿后臂。下述原仿真结果不包含新机械臂硬件控制器的实机验收。
 
+## 实机 RobotCmd 发送口 dry-run
+
+`--dry-run` 使用实机关节与 IMU 反馈、50 Hz 状态机和同一条 200 Hz 发布路径。在完成坐标逆变换、构造 SDK `RobotCmd` 后，发布线程只把消息交给记录器。终端应显示 `[DRY-RUN]` 和 `motor_output= False`。普通只读运行仍只记录状态机的策略坐标包。`--dry-run`、`--execute`、`--preview-suspended` 三选一。
+
+在 Jetson 的 SFYG 环境中运行，`IP` 使用已核对的 SDK 地址，输出目录每次新建。
+
+```bash
+cd ~/workspace/TRON2_WholeBody_LAB
+RUN="$HOME/sfyg_shadow/logs/robotcmd_$(date +%Y%m%d_%H%M%S_%N)"
+python3 -X faulthandler -u scripts/hardware/run_sfyg_lifecycle.py --dry-run \
+  --robot_ip "$IP" --bundle_dir "$HOME/models/sfyg_robust5000" \
+  --preflight "$HOME/sfyg_shadow/config/legs_prepare.json" --output_dir "$RUN"
+```
+
+近站立工况下，在 WAIT 输入 `prepare supported`。WAIT 期间拦截数为零；准备后每半秒显示一张 SDK 顺序的逐关节表。进入 READY 后可以输入 `release supported` 走完释放流程。需要检查策略包时，沿用原来的到位与接地确认条件。零输出时实机关节由现场实际支撑和控制状态决定。吊挂起点仍使用 `--suspended-prepare` 及其原有姿态检查。
+
+| 文件 | 读法 |
+|---|---|
+| `interface.json` | 核对 `dry_run`、目标 IP、坐标配置来源和 `coordinates.sdk_names` 的十个 SDK 槽位。 |
+| `robot_cmd.jsonl` | 每个拦截包一行。`robot_cmd` 保存 SDK 消息全部字段，包括时间戳、模式、名称、并联解算标志、q/dq、Kp/Kd、前馈力矩。同行包含状态、原始 SDK q/dq、反馈年龄、每轴限值、估计力矩和超限标志。 |
+| `summary.json` | `publish_count` 为实际下发数，必须为 0。`intercept_count` 为成功写入的包数。按 `sdk_joint_names` 查看 `peak_abs_tau_est_nm` 和 `over_limit_count`；查看 `unavailable_estimate_count` 了解有多少包缺少可用估计。 |
+
+估计力矩（Nm）为 `Kp*(q_des-q_now) + Kd*(dq_des-dq_now) + tau_ff`，限值来自本次 SFYG bundle 并按 SDK 顺序重排。反馈过期、不同步或无效时仍保存最终指令，估计值为 `null`。超限在表中标为 `OVER` 并计数。正常退出时最后一秒的阻尼包也计入总数，可由 `fault="shutdown damping"` 识别。
+
+dry-run 记录实际 `remote_age_s`，没有收到过遥控消息时为 `null`。遥控静默不阻止零输出记录；收到既有遥控中止组合仍会中止。机械臂执行预检和遥控心跳门槛继续用于真实下发。完成日志仅表示采集完成，实机跟踪及实际关节力矩仍需单独验收。
+
 ## 官方参考与适配范围
 
 参考 [LimX SolefootController.py](https://github.com/limxdynamics/tron2_rl_deploy_python/blob/master/controllers/SolefootController.py)
