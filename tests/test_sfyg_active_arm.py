@@ -1,0 +1,56 @@
+"""Active action/history and acceptance regressions; no fixture claims walking."""
+import sys
+from pathlib import Path
+import unittest
+import torch
+ROOT=Path(__file__).resolve().parents[1]
+sys.path[:0]=[str(ROOT/'scripts/rsl_rl'),str(ROOT/'scripts/mujoco')]
+from sfyg_active_arm_core import ActiveSettings,execute,probe_action,summarize,validate_probe,PROBE_COMMANDS
+from sfyg_teacher_core import History
+
+class ActiveArmTests(unittest.TestCase):
+    def test_training_gate_rejects_wrong_sim_missing_cases_and_failure(self):
+        from copy import deepcopy
+        report=dict(contract={'test':1},simulator='isaac',mode='probe',passed=True,frozen_weights_verified=True,
+            reports=[dict(case=c,joint=j,passed=True,completed=True) for c in PROBE_COMMANDS for j in (-2,0,1,2,3,4,5,-1)])
+        validate_probe(report,{'test':1})
+        for key,value in [('simulator','mujoco'),('mode','eval'),('contract',{}),('frozen_weights_verified',False)]:
+            wrong=deepcopy(report); wrong[key]=value
+            with self.assertRaises(ValueError): validate_probe(wrong,{'test':1})
+        report['reports'].pop()
+        with self.assertRaises(ValueError): validate_probe(report,{'test':1})
+
+    def test_all_nine_channels_execute_and_slew(self):
+        nominal=torch.zeros(2,6)
+        limits=torch.tensor([[-1.,1.]]*6).expand(2,6,2)
+        raw=torch.ones(2,9)*100
+        cmd,target=execute(raw,nominal,nominal,limits,ActiveSettings())
+        torch.testing.assert_close(cmd,torch.tensor([[.3,.15,.4]]*2))
+        torch.testing.assert_close(target,torch.full((2,6),.008))
+        for _ in range(100): _,target=execute(raw,target,nominal,limits,ActiveSettings())
+        torch.testing.assert_close(target,torch.full((2,6),.15))
+        cmd,target=execute(-raw,target,nominal,limits,ActiveSettings())
+        self.assertTrue(bool((cmd<0).all())); self.assertTrue(bool((target<.15).all()))
+
+    def test_limits_nonfinite_and_partial_history_reset(self):
+        q=torch.zeros(2,6); limits=torch.tensor([[-.05,.05]]*6)
+        for _ in range(20): _,q=execute(torch.ones(2,9),q,torch.zeros_like(q),limits,ActiveSettings())
+        self.assertLessEqual(q.max().item(),.040001)
+        with self.assertRaises(ValueError): execute(torch.full((2,9),float('nan')),q,q,limits,ActiveSettings())
+        h=History(2,8,18,'cpu')
+        frame=torch.cat((q,q*0,q),-1)
+        h.append(frame,1); old=h.data[1].clone()
+        h.reset(torch.tensor([0]))
+        self.assertFalse(bool(h.data[0].any())); torch.testing.assert_close(h.data[1],old)
+        self.assertTrue(bool(h.data[1,-1,12:].any()))
+
+    def test_probe_and_no_false_pass_for_stationary_walking(self):
+        s=ActiveSettings()
+        self.assertFalse(bool(probe_action(0,-1,[.2,0,0],s).any()))
+        self.assertFalse(bool(probe_action(19,-1,[.2,0,0],s).any()))
+        rows=[dict(time_s=(i+1)*.02,velocity=[0.,0.,0.],command=[.1,0.,0.],failed=False,
+                   tilt_deg=0.,arm_tracking_error=0.,arm_excursion=.15) for i in range(1000)]
+        self.assertFalse(summarize(rows,True)['passed'])
+        self.assertFalse(summarize(rows[:100],True)['completed'])
+
+if __name__=='__main__': unittest.main()

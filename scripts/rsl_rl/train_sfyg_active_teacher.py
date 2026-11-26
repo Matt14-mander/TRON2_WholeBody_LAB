@@ -1,0 +1,193 @@
+"""Independent bounded active-arm baseline: Isaac probe -> fresh teacher -> eval."""
+import argparse
+from copy import deepcopy
+from dataclasses import asdict
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import sys
+import traceback
+
+ROOT=Path(__file__).resolve().parents[2]
+sys.path[:0]=[str(ROOT/'rsl_rl'),str(ROOT/'exts/bipedal_locomotion'),str(ROOT/'scripts/mujoco')]
+
+def write(path,value):
+    path.write_text(json.dumps(value,indent=2,default=str,allow_nan=False),encoding='utf-8')
+
+def main(args,app):
+    import torch
+    from sfyg_active_arm_core import ActiveSettings,contract,probe_action,summarize,PROBE_COMMANDS,ROBUST_CHECKPOINT_SHA,validate_probe
+    from sfyg_active_arm_env import ActiveEnvCfg,ActiveEnv,controller
+    from sfyg_teacher_core import fingerprint,runner_config,initialize_teacher,export_teacher
+    from bipedal_locomotion.controllers.paint_payload import create_payload_asset
+    from bipedal_locomotion.controllers.sfyg_reset import verify_source
+    from isaaclab_rl.rsl_rl import RslRlVecEnvWrapper
+    from rsl_rl.runner import OnPolicyRunner
+    from rsl_rl.modules import ActorCritic
+    if min(args.num_envs,args.max_iterations,args.episodes,args.save_interval)<1: raise ValueError('Positive counts required')
+    if args.mode=='smoke' and (args.num_envs>16 or args.max_iterations>2):
+        raise ValueError('Smoke limited to <=16 envs and <=2 updates; never a training acceptance')
+    s=ActiveSettings(amplitude=args.amplitude).validate()
+    source_core=verify_source(ROOT)
+    out=Path(args.output_dir).resolve(); out.mkdir(parents=True,exist_ok=False)
+    torch.manual_seed(args.seed)
+    cfg=ActiveEnvCfg(); cfg.active_settings=asdict(s)
+    cfg.scene.num_envs=args.num_envs; cfg.sim.device=args.device; cfg.seed=args.seed
+    cfg.actions.transport.low_path=str(Path(args.low_checkpoint).resolve())
+    cfg.scene.robot.spawn.usd_path=create_payload_asset(cfg.scene.robot.spawn.usd_path,
+        out/'robot_payload.usdc',mass=.5,dimensions=(.20,.12,.08),offset=(.15,0.,0.))
+    env=ActiveEnv(cfg=cfg)
+    runner=None
+    try:
+        term=controller(env)
+        if term.low_cfg['phase']!='robust' or term.low_sha!=ROBUST_CHECKPOINT_SHA:
+            raise ValueError('Only the original official robust_5000 permitted')
+        before=fingerprint(term.low)
+        c=contract(term.low_sha,s)
+        c['low_hash_kind']='checkpoint_sha256'
+        c['environment_settings']=dict(payload_mass=.5,force_bounds=[8.,4.,1.],delay_steps=2)
+        c['reward']='8*negative_xy_squared_error + 2*negative_yaw_squared_error; see source snapshot'
+        c['implementation_sha256']={name:hashlib.sha256((Path(__file__).parent/name).read_bytes()).hexdigest()
+            for name in ('sfyg_active_arm_core.py','sfyg_active_arm_env.py','sfyg_teacher_core.py','sfyg_teacher_env.py')}
+        obs,_=env.reset(seed=args.seed)
+        if obs['policy'].shape[-1]!=147 or obs['critic'].shape[-1]!=177: raise ValueError('Observation mismatch')
+        mass=term._asset.root_physx_view.get_masses()[:,term.payload_id]
+        if not torch.allclose(mass,torch.full_like(mass,.5),atol=1e-5): raise ValueError('Payload mass mismatch')
+        write(out/'contract.json',c)
+        sources={}
+        for name in ('sfyg_active_arm_core.py','sfyg_active_arm_env.py','train_sfyg_active_teacher.py',
+                     'sfyg_teacher_core.py','sfyg_teacher_env.py'):
+            dest=out/'sources'/name; dest.parent.mkdir(exist_ok=True)
+            shutil.copy2(Path(__file__).parent/name,dest)
+            sources[name]=hashlib.sha256(dest.read_bytes()).hexdigest()
+        write(out/'run.json',dict(arguments=vars(args),contract=c,sources=sources,agent=runner_config(),
+                                environment=cfg.to_dict(),source_core=source_core,low_interface=term.low_cfg))
+        if args.mode in ('train','smoke'):
+            if args.mode=='train':
+                if not args.probe_report: raise ValueError('Training requires --probe_report from Isaac probe')
+                report=json.loads(Path(args.probe_report).read_text())
+                validate_probe(report,c)
+            class Runner(OnPolicyRunner):
+                def log(self,locs,*a,**kw):
+                    self.updates=locs['it']+1
+                    super().log(locs,*a,**kw)
+                    self.writer.add_scalar('ActiveArm/target_offset_rms',
+                        float((term.arm_target-term.nominal[:,:6]).square().mean().sqrt()),locs['it'])
+                    self.writer.add_scalar('ActiveArm/tracking_rms',
+                        float((term._asset.data.joint_pos[:,term.arm_ids]-term.arm_target).square().mean().sqrt()),locs['it'])
+                def save(self,path,infos=None):
+                    if fingerprint(term.low)!=before: raise RuntimeError('Frozen low changed')
+                    torch.save(dict(model_state_dict=self.alg.actor_critic.state_dict(),
+                        optimizer_state_dict=self.alg.optimizer.state_dict(),iter=getattr(self,'updates',0),
+                        sfyg_active_contract=c,development_only=args.mode=='smoke'),path)
+            rcfg=runner_config(); rcfg['save_interval']=args.save_interval
+            runner=Runner(RslRlVecEnvWrapper(env,clip_actions=None),deepcopy(rcfg),log_dir=str(out),device=args.device)
+            initialize_teacher(runner.alg.actor_critic)
+            low_ids={id(p) for p in term.low.parameters()}
+            if any(id(p) in low_ids for group in runner.alg.optimizer.param_groups for p in group['params']):
+                raise RuntimeError('Low-level entered optimizer')
+            if args.mode=='smoke':
+                # Two PPO rollouts alone end before the 3 s settling period.
+                # Exercise real active targets/history and a partial reset first.
+                with torch.inference_mode():
+                    for _ in range(200):
+                        action=torch.zeros(env.num_envs,9,device=env.device)
+                        action[:,0]=.2; action[:,3:]=.08
+                        obs,_,failed,_,_=env.step(action)
+                        if failed.any(): raise RuntimeError('Active smoke rollout failed physically')
+                    if not (term.arm_target-term.nominal[:,:6]).abs().max()>.01:
+                        raise RuntimeError('Arm target remained masked')
+                    if not obs['policy'][:,:144].reshape(-1,8,18)[:,:,12:].abs().max()>.01:
+                        raise RuntimeError('Executed arm target missing from observation history')
+                    if env.num_envs>1:
+                        other=term.arm_history.data[1].clone()
+                        env._reset_idx(torch.tensor([0],device=env.device))
+                        torch.testing.assert_close(term.arm_history.data[1],other)
+                        if term.arm_history.data[0].any(): raise RuntimeError('Partial reset leaked history')
+                    write(out/'interface_audit.json',dict(active_targets=True,target_history=True,
+                          partial_reset=env.num_envs>1,frozen_low=fingerprint(term.low)==before))
+            runner.learn(args.max_iterations,init_at_random_ep_len=False)
+            if not all(torch.isfinite(p).all() for p in runner.alg.actor_critic.parameters()):
+                raise FloatingPointError('Nonfinite trained actor/critic')
+            if args.mode=='train': export_teacher(runner.alg.actor_critic,out/'exported'/f'model_{args.max_iterations}',c)
+        else:
+            actor=None
+            if args.mode=='eval':
+                if not args.teacher_checkpoint: raise ValueError('Evaluation requires teacher checkpoint')
+                saved=torch.load(args.teacher_checkpoint,map_location=env.device,weights_only=False)
+                if saved.get('sfyg_active_contract')!=c or saved.get('development_only'): raise ValueError('Active teacher contract mismatch/development checkpoint')
+                actor=ActorCritic(147,177,9,actor_hidden_dims=[128]*3,critic_hidden_dims=[128]*3,activation='elu').to(env.device)
+                actor.load_state_dict(saved['model_state_dict']); actor.eval()
+            cases=([(cmd,j) for cmd in PROBE_COMMANDS
+                    for j in (-2,0,1,2,3,4,5,-1)] if actor is None else
+                   [(w,-3) for w in ([0.,0.,0.],[4.,0.,0.],[-4.,0.,0.],[8.,0.,0.],
+                                     [0.,4.,0.],[0.,-4.,0.],[0.,0.,1.],[0.,0.,-1.])])
+            reports=[]
+            with torch.inference_mode(),(out/'steps.jsonl').open('w') as stream:
+                for vector,joint in cases:
+                    for episode in range(args.episodes):
+                        obs,_=env.reset(seed=args.seed+episode)
+                        term.wrench[:]=torch.tensor(vector if actor is not None else [0.,0.,0.],device=env.device)
+                        # Refresh privileged input after overriding the sampled wrench.
+                        obs=env.observation_manager.compute()
+                        alive=torch.ones(env.num_envs,dtype=torch.bool,device=env.device)
+                        rows=[[] for _ in range(env.num_envs)]
+                        for step in range(1000):
+                            if not app.is_running(): raise RuntimeError('Simulator interrupted')
+                            raw=(actor.act_inference(obs['policy']) if actor is not None else
+                                 probe_action(step*.02,joint,vector,s).to(env.device).repeat(env.num_envs,1))
+                            obs,reward,failed,timeout,info=env.step(raw)
+                            if not torch.isfinite(reward).all() or not all(torch.isfinite(v).all() for v in obs.values()):
+                                raise FloatingPointError('Nonfinite rollout')
+                            st={k:v.cpu().tolist() for k,v in info['teacher_state'].items()}
+                            for i in alive.nonzero().flatten().tolist():
+                                row={k:v[i] for k,v in st.items()}
+                                row.update(environment=i,episode=episode,case=vector,joint=joint,failed=bool(failed[i]),
+                                    arm_tracking_error=max(abs(q-t) for q,t in zip(row['arm_q'],row['arm_target'])),
+                                    arm_excursion=max(abs(v) for v in row['arm_error']))
+                                stream.write(json.dumps(row,allow_nan=False)+'\n'); rows[i].append(row)
+                            alive &= ~(failed|timeout)
+                            if not alive.any(): break
+                        for i,data in enumerate(rows):
+                            result=dict(environment=i,episode=episode,case=vector,joint=joint,**summarize(data,joint not in (-2,-3)))
+                            if actor is not None:
+                                plateau=[r for r in data if 5<=r['time_s']<13]
+                                result['force_tracking_rmse']=[sum((r['velocity'][a]-r['reference'][a])**2 for r in plateau)/max(1,len(plateau)) for a in range(3)]
+                                result['force_tracking_rmse']=[v**.5 for v in result['force_tracking_rmse']]
+                                result['passed']=result['passed'] and all(v<b for v,b in zip(result['force_tracking_rmse'],[.075,.075,.15]))
+                            reports.append(result); print('[ACTIVE]',result,flush=True)
+            report=dict(contract=c,simulator='isaac',mode=args.mode,reports=reports,
+                        passed=all(r['passed'] for r in reports),frozen_weights_verified=fingerprint(term.low)==before,
+                        hardware_acceptance=False)
+            write(out/'evaluation.json',report)
+        if fingerprint(term.low)!=before: raise RuntimeError('Frozen policy changed')
+        verify_source(ROOT)
+        write(out/'completion.json',dict(completed=True,mode=args.mode,frozen_weights_verified=True,source_core_verified=True))
+        if args.mode=='probe' and not report['passed']: raise RuntimeError('Adaptation probe failed; inspect per-case results before training')
+    finally:
+        if runner is not None and runner.writer is not None: runner.writer.close()
+        env.close()
+
+if __name__=='__main__':
+    from isaaclab.app import AppLauncher
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--mode',choices=['probe','train','eval','smoke'],default='probe')
+    p.add_argument('--low_checkpoint',required=True)
+    p.add_argument('--teacher_checkpoint')
+    p.add_argument('--probe_report')
+    p.add_argument('--num_envs',type=int,default=4)
+    p.add_argument('--episodes',type=int,default=3)
+    p.add_argument('--amplitude',type=float,default=.15)
+    p.add_argument('--seed',type=int,default=42)
+    p.add_argument('--max_iterations',type=int,default=5000)
+    p.add_argument('--save_interval',type=int,default=250)
+    p.add_argument('--output_dir',required=True)
+    AppLauncher.add_app_launcher_args(p)
+    args=p.parse_args(); launcher=AppLauncher(args); status=0
+    try: main(args,launcher.app)
+    except BaseException:
+        traceback.print_exc(); status=1
+    finally:
+        launcher.app.app.post_quit(status); launcher.app.close()
+    raise SystemExit(status)
