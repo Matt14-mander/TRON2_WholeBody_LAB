@@ -89,13 +89,13 @@ class MotorLease:
                 self.fault = self.fault or "motor lease expired"
             joy_at = self.joy_at
             packet = self.packet
-        fresh = None
+        sample = None
         try:
             if self.arm_guard:
                 self.arm_guard.check()
-            fresh = self.samples.snapshot(.04, .015)
-            if fresh is None:
-                self.abort("joint/IMU stale or skewed")
+            sample = self.samples.latest()
+            if sample is None:
+                self.abort("Missing joint/IMU feedback")
         except Exception as exc:
             self.abort(exc)
         with self.lock:
@@ -104,7 +104,7 @@ class MotorLease:
             packet = dict(q=packet["q"], kp=[0.]*10, kd=self.kd, state="FAULT")
         wire = sdk_packet(packet, self.coords)
         if self.recorder is not None:
-            self.send(wire, fresh, packet["state"], fault, joy_at)
+            self.send(wire, sample, packet["state"], fault, joy_at)
         else:
             self.send(wire)
             self.sent += 1
@@ -342,13 +342,13 @@ def run_connected(args, ctl, coords, arm_guard, recorder):
             lease.start()
         with (out/"steps.jsonl").open("w", encoding="utf-8", buffering=1) as stream:
             while True:
-                sample = samples.snapshot(.04, .015)
+                sample = samples.latest()
                 now = time.monotonic()
                 if lease and lease.fault:
                     raise RuntimeError(lease.fault)
                 if sample is None:
                     if start is not None or now-start_wait > 12:
-                        raise RuntimeError("Missing fresh joint/IMU data")
+                        raise RuntimeError("Missing joint/IMU feedback")
                     time.sleep(.002)
                     continue
                 if start is None:

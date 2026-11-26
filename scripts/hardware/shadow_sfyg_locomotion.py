@@ -58,17 +58,24 @@ class Samples:
     def imu(self, msg):
         self.store("imu", msg, ("quat", "gyro"))
 
-    def snapshot(self, max_age, max_skew):
+    def latest(self):
+        """Return the latest joint and IMU samples once both streams have arrived."""
         with self.lock:
             if self.error is not None:
                 raise ValueError(self.error)
             if len(self.data) < 2:
                 return None
             joint, imu = self.data["joint"], self.data["imu"]
-            now = time.monotonic()
+            return time.monotonic(), joint, imu
+
+    def snapshot(self, max_age, max_skew):
+        sample = self.latest()
+        if sample is None:
+            return None
+        now, joint, imu = sample
         if now - min(joint[1], imu[1]) > max_age or abs(joint[1] - imu[1]) > max_skew:
             return None
-        return now, joint, imu
+        return sample
 
 
 def subscribe(robot_ip, samples):

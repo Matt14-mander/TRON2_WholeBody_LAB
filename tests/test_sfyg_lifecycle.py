@@ -297,7 +297,7 @@ class HardwareTest(unittest.TestCase):
         dq_now = np.linspace(-.1, .1, 10)
         now = hardware.time.monotonic()
         joint = (123, now, q_now, dq_now)
-        samples = SimpleNamespace(snapshot=lambda *args: (now, joint, None))
+        samples = SimpleNamespace(latest=lambda: (now, joint, None))
         packet = dict(q=np.arange(10)*.2, kp=np.arange(10)+100., kd=np.arange(10)+1., state="READY")
         fake_sdk = SimpleNamespace(datatypes=SimpleNamespace(RobotCmd=SimpleNamespace))
         with patch.dict(sys.modules, {"limxsdk": fake_sdk}):
@@ -307,7 +307,7 @@ class HardwareTest(unittest.TestCase):
             lease.renew(packet, now)
             lease.pump()
             self.assertIsNone(lease.fault)
-            samples.snapshot = lambda *args: None
+            samples.latest = lambda: None
             lease.pump()
             self.assertEqual(lease.sent, 0)
         active, damp = map(json.loads, stream.getvalue().splitlines())
@@ -362,9 +362,16 @@ class HardwareTest(unittest.TestCase):
                 clock.t += .005
                 clock.lease.pump()
             clock.t = end
-        def snapshot(*args):
-            stamp = round(clock.t * 1e9)
-            return clock.t, (stamp, clock.t, [0.]*10, [0.]*10), (stamp, clock.t, [1,0,0,0], [0.]*3)
+            clock.update(end)
+        def subscribe(ip, samples):
+            # Both streams advance every policy tick, with 60 ms age and 55 ms skew.
+            def update(now):
+                stamp = round(now * 1e9)
+                samples.data["joint"] = (stamp, now-.060, [0.]*10, [0.]*10)
+                samples.data["imu"] = (stamp, now-.005, [1,0,0,0], [0.]*3)
+            clock.update = update
+            update(clock.t)
+            return robot
         commands = {0: "prepare supported", 365: "start grounded", 391: "stop",
                     605: "release supported"}
         def command():
@@ -378,8 +385,7 @@ class HardwareTest(unittest.TestCase):
             cli = ["run", "--dry-run", "--bundle_dir", d, "--output_dir", str(out)]
             with patch.object(sys, "argv", cli), patch.dict(sys.modules, {"limxsdk": fake_sdk}), \
                  patch.object(hardware, "load_bundle", return_value=(config(), ConstantPolicy())), \
-                 patch.object(hardware, "subscribe", return_value=robot), \
-                 patch.object(hardware.Samples, "snapshot", snapshot), \
+                 patch.object(hardware, "subscribe", side_effect=subscribe), \
                  patch.object(hardware.MotorLease, "start", start_publisher), \
                  patch.object(hardware.time, "monotonic", lambda: clock.t), \
                  patch.object(hardware.time, "sleep", advance), \
@@ -397,6 +403,7 @@ class HardwareTest(unittest.TestCase):
         self.assertEqual(summary["publish_count"], 0)
         self.assertEqual(summary["intercept_count"], len(rows))
         self.assertEqual(summary["evaluated_count"], len(rows))
+        self.assertTrue(all(row["state_age_ms"] > 40 for row in rows))
         self.assertAlmostEqual(summary["intercept_rate_hz"], 200., places=3)
         states = {row["state"] for row in rows}
         self.assertTrue({"PREPARE","READY","BLEND","POLICY","STOPPING","ZERO","RELEASE","DAMP"} <= states)
@@ -406,7 +413,7 @@ class HardwareTest(unittest.TestCase):
 
     def lease(self):
         self.now, self.sent = 1., []
-        samples = SimpleNamespace(snapshot=lambda *args: True)
+        samples = SimpleNamespace(latest=lambda: True)
         lease = hardware.MotorLease(self.sent.append, samples, core.Coordinates(None), [5.]*10, lambda: self.now)
         return lease
 
@@ -429,9 +436,9 @@ class HardwareTest(unittest.TestCase):
         p = dict(q=[0.]*10, kp=[100.]*10, kd=[5.]*10)
         lease = self.lease()
         lease.renew(p, self.now)
-        lease.samples.snapshot = lambda *args: None
+        lease.samples.latest = lambda: None
         lease.pump()
-        self.assertIn("stale", lease.fault)
+        self.assertIn("Missing joint/IMU feedback", lease.fault)
         self.assertEqual(self.sent[-1]["kp"], [0.]*10)
         lease = self.lease()
         lease.renew(p, self.now-.041)
@@ -478,7 +485,7 @@ class HardwareTest(unittest.TestCase):
                 args = SimpleNamespace(robot_ip="test", execute=True, output_dir=Path(d))
                 with patch.object(hardware, "subscribe", return_value=robot), \
                      patch.object(hardware, "make_sender", return_value=lambda wire: None), \
-                     patch.object(hardware.Samples, "snapshot", snapshot), \
+                     patch.object(hardware.Samples, "latest", snapshot), \
                      patch.object(hardware.queue, "Queue", return_value=inputs), \
                      patch.object(hardware.threading.Thread, "start"), \
                      patch.object(hardware.MotorLease, "close"), \
