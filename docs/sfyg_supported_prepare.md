@@ -5,7 +5,7 @@
 
 ## 工况边界
 
-用吊架把机器人吊起，让双腿自然下垂、停止摆动，双脚全程离地。控制器在收到准备命令时读取当帧实测腿角，沿五次曲线移到正式 bundle 的站立准备角，并在到位后保持。无需先把机器人摆成蹲姿。当前执行范围是 2026-11-19 实测起点附近（每关节±0.08 rad）。
+用吊架把机器人吊起，让双腿自然下垂、停止摆动，双脚全程离地。输入 `prepare suspended` 时，控制器读取当帧十个实测关节角，沿五次曲线移到正式 bundle 的准备角并保持。起点和目标均使用 SFYG 模型关节限位，起步时每个关节速度须 ≤0.1 rad/s，机身倾角须 <12°。历史试验起姿仅用于对比日志。
 吊架须承重并保证机身姿态；双脚在整段路径中有充分离地间隙。脚尖触地也不属于本测试工况。
 脚接触无法从现有SDK自动确认，必须现场核实，不能把preflight布尔值当作传感器。
 现有SDK没有明确逐电机使能位；`drive_enable_semantics_confirmed`要求核实厂家的低层控制语义，
@@ -48,26 +48,12 @@
 
 ```bash
 cd ~/workspace/TRON2_WholeBody_LAB
-git pull --ff-only origin sim2real
-cp -n scripts/hardware/sfyg_supported_prepare.example.json ~/sfyg_shadow/config/legs_prepare.json
-python3 -u scripts/hardware/run_sfyg_lifecycle.py \
-  --preview-suspended \
-  --bundle_dir "$HOME/models/sfyg_robust5000" \
-  --preflight "$HOME/sfyg_shadow/config/legs_prepare.json" \
-  --output_dir "$HOME/sfyg_shadow/logs/legs_preview_$(date +%Y%m%d_%H%M%S)"
 ```
 
-核对预览后，如果继续实机执行，再启动机械臂监测并确认 HOLD，按现场条件填写配置中的 operator、实际 payload_mass_kg 和检查项。
-不要一键把所有检查改true；尚未确认项会阻止执行，这是预期行为。
+已有现场配置时，保持机械臂监测运行并处于 HOLD，确认吊架承重、双脚离地且腿部控制权已释放，即可直接启动。在首次配置时，从 `scripts/hardware/sfyg_supported_prepare.example.json` 创建 `legs_prepare.json`，按现场情况填写操作者、实际负载和确认项。下方入口使用 guest 的现有路径和机器人 IP `10.192.1.2`，每次自动生成独立日志目录。若需要只读预览，将 `--execute` 换成 `--preview-suspended`。预览的 `start_gate_passed` 是本帧检查结果，`start_reference` 和 `start_within_envelope` 仅供对照历史记录。
 
 ```bash
-nano ~/sfyg_shadow/config/legs_prepare.json
-python3 -u scripts/hardware/run_sfyg_lifecycle.py \
-  --bundle_dir "$HOME/models/sfyg_robust5000" \
-  --preflight "$HOME/sfyg_shadow/config/legs_prepare.json" \
-  --arm_status_file "$HOME/sfyg_shadow/run/arm_monitor.json" \
-  --output_dir "$HOME/sfyg_shadow/logs/legs_prepare_$(date +%Y%m%d_%H%M%S)" \
-  --suspended-prepare --execute
+bash scripts/hardware/prepare_sfyg_suspended.sh --execute
 ```
 
 输入 `prepare suspended`，等待 `HOLD preparation_settled=True`。接下来可以在同一终端选择：
@@ -76,6 +62,15 @@ python3 -u scripts/hardware/run_sfyg_lifecycle.py \
 - 接入零速策略时，先现场确认双脚已承重、吊架保留防跌、机械臂 HOLD 有效且安装了 0.5 kg 负载，再输入 `start grounded`。SDK 没有接地判断，命令表示操作者已确认。控制器延续最后一帧保持指令，随后用约 300 ms 混入零速策略。正常退出依次为 `stop`、等待 ZERO、吊架重新承重、`release supported`。
 
 ## MuJoCo与测试
+
+2026-11-25 新实测起点与四个±0.02 rad边界样本，分别覆盖负载0/0.5 kg、延迟0/4物理步、完整动作/7秒stop，共40组通过；旧起点8组回归通过。新组最大活动跟踪误差0.048953 rad，实际速度峰值0.371261 rad/s，峰值力矩6.61822 Nm，接触和关节越限均为0。完整动作19秒进入HOLD。实际捕获速度不是参考插值速度，不能把0.1 rad/s参考上限解释为实机关节速度保证。报告见 `docs/validation/sfyg_supported_prepare_20261125.json`。44项相关单元测试通过。此测试不验证落地和policy接管。
+
+```bash
+python scripts/mujoco/test_sfyg_supported_prepare.py \
+  --bundle_dir logs/hardware_bundles/sfyg_robust5000 \
+  --start 20261125 --boundary-samples \
+  --output_dir logs/mujoco/prepare_new_start_validation
+```
 
 ```bash
 python scripts/mujoco/test_sfyg_supported_prepare.py \

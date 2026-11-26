@@ -1,0 +1,41 @@
+{
+  "source": "logs\\hardware_diagnostics\\arm_feedback_20261125_200644.jsonl",
+  "velocity_frames": 12000,
+  "old_polling_replays": [
+    {
+      "phase_s": 0.0,
+      "fault_windows": 3,
+      "repeated_bad_frames": 0
+    },
+    {
+      "phase_s": 0.004,
+      "fault_windows": 3,
+      "repeated_bad_frames": 0
+    },
+    {
+      "phase_s": 0.008,
+      "fault_windows": 3,
+      "repeated_bad_frames": 0
+    },
+    {
+      "phase_s": 0.012,
+      "fault_windows": 3,
+      "repeated_bad_frames": 0
+    },
+    {
+      "phase_s": 0.016,
+      "fault_windows": 3,
+      "repeated_bad_frames": 0
+    }
+  ],
+  "new_faults": [],
+  "peak_motor_mean_abs_200ms": [
+    0.0,
+    0.0002494394779205322,
+    0.0,
+    0.007506780624389647,
+    0.03519229888916015,
+    0.0
+  ],
+  "hardware_acceptance": false
+}

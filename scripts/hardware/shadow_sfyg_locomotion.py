@@ -38,7 +38,17 @@ class Samples:
                     raise ValueError(f"{name} SDK clock moved backwards")
                 if previous and stamp == previous[0]:
                     return
-                self.data[name] = (stamp, received, *(tuple(getattr(msg, f)) for f in fields))
+                sample = (stamp, received, *(tuple(getattr(msg, f)) for f in fields))
+                if name == "joint":
+                    # Optional telemetry from this exact SDK message, in raw SDK order.
+                    try:
+                        tau = tuple(map(float, msg.tau))
+                        if len(tau) != 10 or not all(map(math.isfinite, tau)):
+                            tau = None
+                    except (AttributeError, TypeError, ValueError, OverflowError):
+                        tau = None
+                    sample += (tau,)
+                self.data[name] = sample
             except Exception as exc:
                 self.error = str(exc)
 

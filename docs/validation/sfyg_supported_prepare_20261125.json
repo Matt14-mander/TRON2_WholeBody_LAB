@@ -1,0 +1,3038 @@
+{
+  "date": "2026-11-25",
+  "unit_tests_passed": 44,
+  "new_start_cases": [
+    {
+      "passed": true,
+      "mass": 0.0,
+      "delay_steps": 0,
+      "stop_at": null,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "SETTLE",
+          "time_s": 17.0
+        },
+        {
+          "state": "HOLD",
+          "time_s": 19.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 22.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 24.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 25.02
+        }
+      ],
+      "peak_speed": 0.35088359560613036,
+      "peak_tracking_error": 0.06465405379424316,
+      "peak_torque": 6.054603870240257,
+      "peak_active_tracking_error": 0.04237320279329293,
+      "peak_fixture_tilt_deg": 0.029761306612162572,
+      "max_target_step": 0.001758977100673742,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.13920022547245026,
+        0.08439993858337402,
+        -2.9412999153137207,
+        -0.7110856175422668,
+        0.580700159072876,
+        -0.20730002224445343,
+        -0.003399968147277832,
+        3.1552000045776367,
+        -0.7505000233650208,
+        0.5475000143051147
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261125",
+      "sample": "center"
+    },
+    {
+      "passed": true,
+      "mass": 0.0,
+      "delay_steps": 0,
+      "stop_at": 7.0,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "PAUSING",
+          "time_s": 7.0
+        },
+        {
+          "state": "PAUSED",
+          "time_s": 9.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 12.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 14.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 15.02
+        }
+      ],
+      "peak_speed": 0.35088359560613036,
+      "peak_tracking_error": 0.309620887003092,
+      "peak_torque": 6.054603870240257,
+      "peak_active_tracking_error": 0.04237320279329293,
+      "peak_fixture_tilt_deg": 0.029761306612162572,
+      "max_target_step": 0.0015397568985595633,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.13920022547245026,
+        0.08439993858337402,
+        -2.9412999153137207,
+        -0.7110856175422668,
+        0.580700159072876,
+        -0.20730002224445343,
+        -0.003399968147277832,
+        3.1552000045776367,
+        -0.7505000233650208,
+        0.5475000143051147
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261125",
+      "sample": "center"
+    },
+    {
+      "passed": true,
+      "mass": 0.0,
+      "delay_steps": 4,
+      "stop_at": null,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "SETTLE",
+          "time_s": 17.0
+        },
+        {
+          "state": "HOLD",
+          "time_s": 19.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 22.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 24.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 25.02
+        }
+      ],
+      "peak_speed": 0.36033341776383376,
+      "peak_tracking_error": 0.06398244503209868,
+      "peak_torque": 6.236879340981702,
+      "peak_active_tracking_error": 0.046976023468294326,
+      "peak_fixture_tilt_deg": 0.02982058042795433,
+      "max_target_step": 0.001758977100673742,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.13920022547245026,
+        0.08439993858337402,
+        -2.9412999153137207,
+        -0.7110856175422668,
+        0.580700159072876,
+        -0.20730002224445343,
+        -0.003399968147277832,
+        3.1552000045776367,
+        -0.7505000233650208,
+        0.5475000143051147
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261125",
+      "sample": "center"
+    },
+    {
+      "passed": true,
+      "mass": 0.0,
+      "delay_steps": 4,
+      "stop_at": 7.0,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "PAUSING",
+          "time_s": 7.0
+        },
+        {
+          "state": "PAUSED",
+          "time_s": 9.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 12.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 14.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 15.02
+        }
+      ],
+      "peak_speed": 0.36033341776383376,
+      "peak_tracking_error": 0.30746019908856936,
+      "peak_torque": 6.236879340981702,
+      "peak_active_tracking_error": 0.046976023468294326,
+      "peak_fixture_tilt_deg": 0.02982058042795433,
+      "max_target_step": 0.0015397568985595633,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.13920022547245026,
+        0.08439993858337402,
+        -2.9412999153137207,
+        -0.7110856175422668,
+        0.580700159072876,
+        -0.20730002224445343,
+        -0.003399968147277832,
+        3.1552000045776367,
+        -0.7505000233650208,
+        0.5475000143051147
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261125",
+      "sample": "center"
+    },
+    {
+      "passed": true,
+      "mass": 0.5,
+      "delay_steps": 0,
+      "stop_at": null,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "SETTLE",
+          "time_s": 17.0
+        },
+        {
+          "state": "HOLD",
+          "time_s": 19.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 22.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 24.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 25.02
+        }
+      ],
+      "peak_speed": 0.3509868795207421,
+      "peak_tracking_error": 0.06465259964977381,
+      "peak_torque": 6.054108475924096,
+      "peak_active_tracking_error": 0.04238303576161817,
+      "peak_fixture_tilt_deg": 0.03574895296411491,
+      "max_target_step": 0.001758977100673742,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.13920022547245026,
+        0.08439993858337402,
+        -2.9412999153137207,
+        -0.7110856175422668,
+        0.580700159072876,
+        -0.20730002224445343,
+        -0.003399968147277832,
+        3.1552000045776367,
+        -0.7505000233650208,
+        0.5475000143051147
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261125",
+      "sample": "center"
+    },
+    {
+      "passed": true,
+      "mass": 0.5,
+      "delay_steps": 0,
+      "stop_at": 7.0,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "PAUSING",
+          "time_s": 7.0
+        },
+        {
+          "state": "PAUSED",
+          "time_s": 9.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 12.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 14.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 15.02
+        }
+      ],
+      "peak_speed": 0.3509868795207421,
+      "peak_tracking_error": 0.30963218179802815,
+      "peak_torque": 6.054108475924096,
+      "peak_active_tracking_error": 0.04238303576161817,
+      "peak_fixture_tilt_deg": 0.03574895296411491,
+      "max_target_step": 0.0015397568985595633,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.13920022547245026,
+        0.08439993858337402,
+        -2.9412999153137207,
+        -0.7110856175422668,
+        0.580700159072876,
+        -0.20730002224445343,
+        -0.003399968147277832,
+        3.1552000045776367,
+        -0.7505000233650208,
+        0.5475000143051147
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261125",
+      "sample": "center"
+    },
+    {
+      "passed": true,
+      "mass": 0.5,
+      "delay_steps": 4,
+      "stop_at": null,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "SETTLE",
+          "time_s": 17.0
+        },
+        {
+          "state": "HOLD",
+          "time_s": 19.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 22.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 24.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 25.02
+        }
+      ],
+      "peak_speed": 0.36043878380101385,
+      "peak_tracking_error": 0.06398095721587851,
+      "peak_torque": 6.236583501437437,
+      "peak_active_tracking_error": 0.046986804450930175,
+      "peak_fixture_tilt_deg": 0.035806876754826265,
+      "max_target_step": 0.001758977100673742,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.13920022547245026,
+        0.08439993858337402,
+        -2.9412999153137207,
+        -0.7110856175422668,
+        0.580700159072876,
+        -0.20730002224445343,
+        -0.003399968147277832,
+        3.1552000045776367,
+        -0.7505000233650208,
+        0.5475000143051147
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261125",
+      "sample": "center"
+    },
+    {
+      "passed": true,
+      "mass": 0.5,
+      "delay_steps": 4,
+      "stop_at": 7.0,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "PAUSING",
+          "time_s": 7.0
+        },
+        {
+          "state": "PAUSED",
+          "time_s": 9.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 12.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 14.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 15.02
+        }
+      ],
+      "peak_speed": 0.36043878380101385,
+      "peak_tracking_error": 0.3074716686622322,
+      "peak_torque": 6.236583501437437,
+      "peak_active_tracking_error": 0.046986804450930175,
+      "peak_fixture_tilt_deg": 0.035806876754826265,
+      "max_target_step": 0.0015397568985595633,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.13920022547245026,
+        0.08439993858337402,
+        -2.9412999153137207,
+        -0.7110856175422668,
+        0.580700159072876,
+        -0.20730002224445343,
+        -0.003399968147277832,
+        3.1552000045776367,
+        -0.7505000233650208,
+        0.5475000143051147
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261125",
+      "sample": "center"
+    },
+    {
+      "passed": true,
+      "mass": 0.0,
+      "delay_steps": 0,
+      "stop_at": null,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "SETTLE",
+          "time_s": 17.0
+        },
+        {
+          "state": "HOLD",
+          "time_s": 19.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 22.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 24.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 25.02
+        }
+      ],
+      "peak_speed": 0.3420341681557704,
+      "peak_tracking_error": 0.06465405379424284,
+      "peak_torque": 5.964546300564848,
+      "peak_active_tracking_error": 0.04154858058198352,
+      "peak_fixture_tilt_deg": 0.028715773860401254,
+      "max_target_step": 0.00171210229598584,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.11920022547245025,
+        0.10439993858337403,
+        -2.9212999153137207,
+        -0.6910856175422668,
+        0.600700159072876,
+        -0.18730002224445344,
+        0.01660003185272217,
+        3.1752000045776367,
+        -0.7305000233650207,
+        0.5675000143051148
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261125",
+      "sample": "corner0"
+    },
+    {
+      "passed": true,
+      "mass": 0.0,
+      "delay_steps": 0,
+      "stop_at": 7.0,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "PAUSING",
+          "time_s": 7.0
+        },
+        {
+          "state": "PAUSED",
+          "time_s": 9.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 12.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 14.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 15.02
+        }
+      ],
+      "peak_speed": 0.3420341681557704,
+      "peak_tracking_error": 0.30127270536247497,
+      "peak_torque": 5.964546300564848,
+      "peak_active_tracking_error": 0.04154858058198352,
+      "peak_fixture_tilt_deg": 0.028715773860401254,
+      "max_target_step": 0.001498724071094637,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.11920022547245025,
+        0.10439993858337403,
+        -2.9212999153137207,
+        -0.6910856175422668,
+        0.600700159072876,
+        -0.18730002224445344,
+        0.01660003185272217,
+        3.1752000045776367,
+        -0.7305000233650207,
+        0.5675000143051148
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261125",
+      "sample": "corner0"
+    },
+    {
+      "passed": true,
+      "mass": 0.0,
+      "delay_steps": 4,
+      "stop_at": null,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "SETTLE",
+          "time_s": 17.0
+        },
+        {
+          "state": "HOLD",
+          "time_s": 19.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 22.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 24.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 25.02
+        }
+      ],
+      "peak_speed": 0.3511873859544307,
+      "peak_tracking_error": 0.06398244503209835,
+      "peak_torque": 6.159220319732626,
+      "peak_active_tracking_error": 0.0460005693522928,
+      "peak_fixture_tilt_deg": 0.028781417393866162,
+      "max_target_step": 0.00171210229598584,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.11920022547245025,
+        0.10439993858337403,
+        -2.9212999153137207,
+        -0.6910856175422668,
+        0.600700159072876,
+        -0.18730002224445344,
+        0.01660003185272217,
+        3.1752000045776367,
+        -0.7305000233650207,
+        0.5675000143051148
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261125",
+      "sample": "corner0"
+    },
+    {
+      "passed": true,
+      "mass": 0.0,
+      "delay_steps": 4,
+      "stop_at": 7.0,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "PAUSING",
+          "time_s": 7.0
+        },
+        {
+          "state": "PAUSED",
+          "time_s": 9.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 12.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 14.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 15.02
+        }
+      ],
+      "peak_speed": 0.3511873859544307,
+      "peak_tracking_error": 0.2991962580645346,
+      "peak_torque": 6.159220319732626,
+      "peak_active_tracking_error": 0.0460005693522928,
+      "peak_fixture_tilt_deg": 0.028781417393866162,
+      "max_target_step": 0.001498724071094637,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.11920022547245025,
+        0.10439993858337403,
+        -2.9212999153137207,
+        -0.6910856175422668,
+        0.600700159072876,
+        -0.18730002224445344,
+        0.01660003185272217,
+        3.1752000045776367,
+        -0.7305000233650207,
+        0.5675000143051148
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261125",
+      "sample": "corner0"
+    },
+    {
+      "passed": true,
+      "mass": 0.5,
+      "delay_steps": 0,
+      "stop_at": null,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "SETTLE",
+          "time_s": 17.0
+        },
+        {
+          "state": "HOLD",
+          "time_s": 19.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 22.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 24.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 25.02
+        }
+      ],
+      "peak_speed": 0.3421442705113455,
+      "peak_tracking_error": 0.06465259964977352,
+      "peak_torque": 5.964093885653369,
+      "peak_active_tracking_error": 0.0415588140820643,
+      "peak_fixture_tilt_deg": 0.034767930280046225,
+      "max_target_step": 0.00171210229598584,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.11920022547245025,
+        0.10439993858337403,
+        -2.9212999153137207,
+        -0.6910856175422668,
+        0.600700159072876,
+        -0.18730002224445344,
+        0.01660003185272217,
+        3.1752000045776367,
+        -0.7305000233650207,
+        0.5675000143051148
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261125",
+      "sample": "corner0"
+    },
+    {
+      "passed": true,
+      "mass": 0.5,
+      "delay_steps": 0,
+      "stop_at": 7.0,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "PAUSING",
+          "time_s": 7.0
+        },
+        {
+          "state": "PAUSED",
+          "time_s": 9.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 12.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 14.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 15.02
+        }
+      ],
+      "peak_speed": 0.3421442705113455,
+      "peak_tracking_error": 0.3012839372847196,
+      "peak_torque": 5.964093885653369,
+      "peak_active_tracking_error": 0.0415588140820643,
+      "peak_fixture_tilt_deg": 0.034767930280046225,
+      "max_target_step": 0.001498724071094637,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.11920022547245025,
+        0.10439993858337403,
+        -2.9212999153137207,
+        -0.6910856175422668,
+        0.600700159072876,
+        -0.18730002224445344,
+        0.01660003185272217,
+        3.1752000045776367,
+        -0.7305000233650207,
+        0.5675000143051148
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261125",
+      "sample": "corner0"
+    },
+    {
+      "passed": true,
+      "mass": 0.5,
+      "delay_steps": 4,
+      "stop_at": null,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "SETTLE",
+          "time_s": 17.0
+        },
+        {
+          "state": "HOLD",
+          "time_s": 19.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 22.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 24.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 25.02
+        }
+      ],
+      "peak_speed": 0.35129951230802303,
+      "peak_tracking_error": 0.06398095721587814,
+      "peak_torque": 6.158956981767048,
+      "peak_active_tracking_error": 0.046011728652545214,
+      "peak_fixture_tilt_deg": 0.034832338816236826,
+      "max_target_step": 0.00171210229598584,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.11920022547245025,
+        0.10439993858337403,
+        -2.9212999153137207,
+        -0.6910856175422668,
+        0.600700159072876,
+        -0.18730002224445344,
+        0.01660003185272217,
+        3.1752000045776367,
+        -0.7305000233650207,
+        0.5675000143051148
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261125",
+      "sample": "corner0"
+    },
+    {
+      "passed": true,
+      "mass": 0.5,
+      "delay_steps": 4,
+      "stop_at": 7.0,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "PAUSING",
+          "time_s": 7.0
+        },
+        {
+          "state": "PAUSED",
+          "time_s": 9.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 12.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 14.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 15.02
+        }
+      ],
+      "peak_speed": 0.35129951230802303,
+      "peak_tracking_error": 0.2992076672612662,
+      "peak_torque": 6.158956981767048,
+      "peak_active_tracking_error": 0.046011728652545214,
+      "peak_fixture_tilt_deg": 0.034832338816236826,
+      "max_target_step": 0.001498724071094637,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.11920022547245025,
+        0.10439993858337403,
+        -2.9212999153137207,
+        -0.6910856175422668,
+        0.600700159072876,
+        -0.18730002224445344,
+        0.01660003185272217,
+        3.1752000045776367,
+        -0.7305000233650207,
+        0.5675000143051148
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261125",
+      "sample": "corner0"
+    },
+    {
+      "passed": true,
+      "mass": 0.0,
+      "delay_steps": 0,
+      "stop_at": null,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "SETTLE",
+          "time_s": 17.0
+        },
+        {
+          "state": "HOLD",
+          "time_s": 19.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 22.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 24.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 25.02
+        }
+      ],
+      "peak_speed": 0.35946970994517863,
+      "peak_tracking_error": 0.06465405379424344,
+      "peak_torque": 6.137764080135383,
+      "peak_active_tracking_error": 0.04315660968316348,
+      "peak_fixture_tilt_deg": 0.030862447329049282,
+      "max_target_step": 0.0018058519053615885,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.15920022547245025,
+        0.06439993858337402,
+        -2.9612999153137207,
+        -0.7310856175422669,
+        0.560700159072876,
+        -0.22730002224445342,
+        -0.023399968147277832,
+        3.1352000045776367,
+        -0.7705000233650208,
+        0.5275000143051147
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261125",
+      "sample": "corner1"
+    },
+    {
+      "passed": true,
+      "mass": 0.0,
+      "delay_steps": 0,
+      "stop_at": 7.0,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "PAUSING",
+          "time_s": 7.0
+        },
+        {
+          "state": "PAUSED",
+          "time_s": 9.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 12.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 14.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 15.02
+        }
+      ],
+      "peak_speed": 0.35946970994517863,
+      "peak_tracking_error": 0.3179060942087879,
+      "peak_torque": 6.137764080135383,
+      "peak_active_tracking_error": 0.04315660968316348,
+      "peak_fixture_tilt_deg": 0.030862447329049282,
+      "max_target_step": 0.0015807897260244896,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.15920022547245025,
+        0.06439993858337402,
+        -2.9612999153137207,
+        -0.7310856175422669,
+        0.560700159072876,
+        -0.22730002224445342,
+        -0.023399968147277832,
+        3.1352000045776367,
+        -0.7705000233650208,
+        0.5275000143051147
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261125",
+      "sample": "corner1"
+    },
+    {
+      "passed": true,
+      "mass": 0.0,
+      "delay_steps": 4,
+      "stop_at": null,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "SETTLE",
+          "time_s": 17.0
+        },
+        {
+          "state": "HOLD",
+          "time_s": 19.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 22.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 24.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 25.02
+        }
+      ],
+      "peak_speed": 0.3692107151178263,
+      "peak_tracking_error": 0.06398244503209902,
+      "peak_torque": 6.332134356363483,
+      "peak_active_tracking_error": 0.047908723336792414,
+      "peak_fixture_tilt_deg": 0.030913820516053462,
+      "max_target_step": 0.0018058519053615885,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.15920022547245025,
+        0.06439993858337402,
+        -2.9612999153137207,
+        -0.7310856175422669,
+        0.560700159072876,
+        -0.22730002224445342,
+        -0.023399968147277832,
+        3.1352000045776367,
+        -0.7705000233650208,
+        0.5275000143051147
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261125",
+      "sample": "corner1"
+    },
+    {
+      "passed": true,
+      "mass": 0.0,
+      "delay_steps": 4,
+      "stop_at": 7.0,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "PAUSING",
+          "time_s": 7.0
+        },
+        {
+          "state": "PAUSED",
+          "time_s": 9.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 12.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 14.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 15.02
+        }
+      ],
+      "peak_speed": 0.3692107151178263,
+      "peak_tracking_error": 0.31566020042601844,
+      "peak_torque": 6.332134356363483,
+      "peak_active_tracking_error": 0.047908723336792414,
+      "peak_fixture_tilt_deg": 0.030913820516053462,
+      "max_target_step": 0.0015807897260244896,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.15920022547245025,
+        0.06439993858337402,
+        -2.9612999153137207,
+        -0.7310856175422669,
+        0.560700159072876,
+        -0.22730002224445342,
+        -0.023399968147277832,
+        3.1352000045776367,
+        -0.7705000233650208,
+        0.5275000143051147
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261125",
+      "sample": "corner1"
+    },
+    {
+      "passed": true,
+      "mass": 0.5,
+      "delay_steps": 0,
+      "stop_at": null,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "SETTLE",
+          "time_s": 17.0
+        },
+        {
+          "state": "HOLD",
+          "time_s": 19.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 22.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 24.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 25.02
+        }
+      ],
+      "peak_speed": 0.35956575070813085,
+      "peak_tracking_error": 0.06465259964977414,
+      "peak_torque": 6.137214980470503,
+      "peak_active_tracking_error": 0.04316597822973367,
+      "peak_fixture_tilt_deg": 0.03676418403820645,
+      "max_target_step": 0.0018058519053615885,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.15920022547245025,
+        0.06439993858337402,
+        -2.9612999153137207,
+        -0.7310856175422669,
+        0.560700159072876,
+        -0.22730002224445342,
+        -0.023399968147277832,
+        3.1352000045776367,
+        -0.7705000233650208,
+        0.5275000143051147
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261125",
+      "sample": "corner1"
+    },
+    {
+      "passed": true,
+      "mass": 0.5,
+      "delay_steps": 0,
+      "stop_at": 7.0,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "PAUSING",
+          "time_s": 7.0
+        },
+        {
+          "state": "PAUSED",
+          "time_s": 9.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 12.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 14.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 15.02
+        }
+      ],
+      "peak_speed": 0.35956575070813085,
+      "peak_tracking_error": 0.3179174509888284,
+      "peak_torque": 6.137214980470503,
+      "peak_active_tracking_error": 0.04316597822973367,
+      "peak_fixture_tilt_deg": 0.03676418403820645,
+      "max_target_step": 0.0015807897260244896,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.15920022547245025,
+        0.06439993858337402,
+        -2.9612999153137207,
+        -0.7310856175422669,
+        0.560700159072876,
+        -0.22730002224445342,
+        -0.023399968147277832,
+        3.1352000045776367,
+        -0.7705000233650208,
+        0.5275000143051147
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261125",
+      "sample": "corner1"
+    },
+    {
+      "passed": true,
+      "mass": 0.5,
+      "delay_steps": 4,
+      "stop_at": null,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "SETTLE",
+          "time_s": 17.0
+        },
+        {
+          "state": "HOLD",
+          "time_s": 19.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 22.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 24.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 25.02
+        }
+      ],
+      "peak_speed": 0.36930891222337753,
+      "peak_tracking_error": 0.06398095721587882,
+      "peak_torque": 6.331805098434614,
+      "peak_active_tracking_error": 0.047919069168261275,
+      "peak_fixture_tilt_deg": 0.0368145219032688,
+      "max_target_step": 0.0018058519053615885,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.15920022547245025,
+        0.06439993858337402,
+        -2.9612999153137207,
+        -0.7310856175422669,
+        0.560700159072876,
+        -0.22730002224445342,
+        -0.023399968147277832,
+        3.1352000045776367,
+        -0.7705000233650208,
+        0.5275000143051147
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261125",
+      "sample": "corner1"
+    },
+    {
+      "passed": true,
+      "mass": 0.5,
+      "delay_steps": 4,
+      "stop_at": 7.0,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "PAUSING",
+          "time_s": 7.0
+        },
+        {
+          "state": "PAUSED",
+          "time_s": 9.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 12.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 14.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 15.02
+        }
+      ],
+      "peak_speed": 0.36930891222337753,
+      "peak_tracking_error": 0.31567172936555,
+      "peak_torque": 6.331805098434614,
+      "peak_active_tracking_error": 0.047919069168261275,
+      "peak_fixture_tilt_deg": 0.0368145219032688,
+      "max_target_step": 0.0015807897260244896,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.15920022547245025,
+        0.06439993858337402,
+        -2.9612999153137207,
+        -0.7310856175422669,
+        0.560700159072876,
+        -0.22730002224445342,
+        -0.023399968147277832,
+        3.1352000045776367,
+        -0.7705000233650208,
+        0.5275000143051147
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261125",
+      "sample": "corner1"
+    },
+    {
+      "passed": true,
+      "mass": 0.0,
+      "delay_steps": 0,
+      "stop_at": null,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "SETTLE",
+          "time_s": 17.0
+        },
+        {
+          "state": "HOLD",
+          "time_s": 19.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 22.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 24.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 25.02
+        }
+      ],
+      "peak_speed": 0.3455824228103327,
+      "peak_tracking_error": 0.06465405379424367,
+      "peak_torque": 6.349373429775724,
+      "peak_active_tracking_error": 0.04315084899581079,
+      "peak_fixture_tilt_deg": 0.029782968329021258,
+      "max_target_step": 0.0017134747766200942,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.11920022547245025,
+        0.06439993858337402,
+        -2.9212999153137207,
+        -0.7310856175422669,
+        0.600700159072876,
+        -0.22730002224445342,
+        0.01660003185272217,
+        3.1352000045776367,
+        -0.7305000233650207,
+        0.5275000143051147
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261125",
+      "sample": "corner2"
+    },
+    {
+      "passed": true,
+      "mass": 0.0,
+      "delay_steps": 0,
+      "stop_at": 7.0,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "PAUSING",
+          "time_s": 7.0
+        },
+        {
+          "state": "PAUSED",
+          "time_s": 9.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 12.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 14.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 15.02
+        }
+      ],
+      "peak_speed": 0.3455824228103327,
+      "peak_tracking_error": 0.306017515071451,
+      "peak_torque": 6.349373429775724,
+      "peak_active_tracking_error": 0.04315084899581079,
+      "peak_fixture_tilt_deg": 0.029782968329021258,
+      "max_target_step": 0.0014999255003366185,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.11920022547245025,
+        0.06439993858337402,
+        -2.9212999153137207,
+        -0.7310856175422669,
+        0.600700159072876,
+        -0.22730002224445342,
+        0.01660003185272217,
+        3.1352000045776367,
+        -0.7305000233650207,
+        0.5275000143051147
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261125",
+      "sample": "corner2"
+    },
+    {
+      "passed": true,
+      "mass": 0.0,
+      "delay_steps": 4,
+      "stop_at": null,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "SETTLE",
+          "time_s": 17.0
+        },
+        {
+          "state": "HOLD",
+          "time_s": 19.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 22.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 24.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 25.02
+        }
+      ],
+      "peak_speed": 0.35432527197960056,
+      "peak_tracking_error": 0.06398244503209922,
+      "peak_torque": 6.6173879421552755,
+      "peak_active_tracking_error": 0.04796476915943271,
+      "peak_fixture_tilt_deg": 0.029841619042043507,
+      "max_target_step": 0.0017134747766200942,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.11920022547245025,
+        0.06439993858337402,
+        -2.9212999153137207,
+        -0.7310856175422669,
+        0.600700159072876,
+        -0.22730002224445342,
+        0.01660003185272217,
+        3.1352000045776367,
+        -0.7305000233650207,
+        0.5275000143051147
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261125",
+      "sample": "corner2"
+    },
+    {
+      "passed": true,
+      "mass": 0.0,
+      "delay_steps": 4,
+      "stop_at": 7.0,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "PAUSING",
+          "time_s": 7.0
+        },
+        {
+          "state": "PAUSED",
+          "time_s": 9.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 12.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 14.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 15.02
+        }
+      ],
+      "peak_speed": 0.35432527197960056,
+      "peak_tracking_error": 0.3040210220020977,
+      "peak_torque": 6.6173879421552755,
+      "peak_active_tracking_error": 0.04796476915943271,
+      "peak_fixture_tilt_deg": 0.029841619042043507,
+      "max_target_step": 0.0014999255003366185,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.11920022547245025,
+        0.06439993858337402,
+        -2.9212999153137207,
+        -0.7310856175422669,
+        0.600700159072876,
+        -0.22730002224445342,
+        0.01660003185272217,
+        3.1352000045776367,
+        -0.7305000233650207,
+        0.5275000143051147
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261125",
+      "sample": "corner2"
+    },
+    {
+      "passed": true,
+      "mass": 0.5,
+      "delay_steps": 0,
+      "stop_at": null,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "SETTLE",
+          "time_s": 17.0
+        },
+        {
+          "state": "HOLD",
+          "time_s": 19.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 22.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 24.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 25.02
+        }
+      ],
+      "peak_speed": 0.3456833084913073,
+      "peak_tracking_error": 0.06465259964977443,
+      "peak_torque": 6.348987037612858,
+      "peak_active_tracking_error": 0.043160206824067626,
+      "peak_fixture_tilt_deg": 0.03577007519584283,
+      "max_target_step": 0.0017134747766200942,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.11920022547245025,
+        0.06439993858337402,
+        -2.9212999153137207,
+        -0.7310856175422669,
+        0.600700159072876,
+        -0.22730002224445342,
+        0.01660003185272217,
+        3.1352000045776367,
+        -0.7305000233650207,
+        0.5275000143051147
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261125",
+      "sample": "corner2"
+    },
+    {
+      "passed": true,
+      "mass": 0.5,
+      "delay_steps": 0,
+      "stop_at": 7.0,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "PAUSING",
+          "time_s": 7.0
+        },
+        {
+          "state": "PAUSED",
+          "time_s": 9.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 12.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 14.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 15.02
+        }
+      ],
+      "peak_speed": 0.3456833084913073,
+      "peak_tracking_error": 0.30602862869156694,
+      "peak_torque": 6.348987037612858,
+      "peak_active_tracking_error": 0.043160206824067626,
+      "peak_fixture_tilt_deg": 0.03577007519584283,
+      "max_target_step": 0.0014999255003366185,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.11920022547245025,
+        0.06439993858337402,
+        -2.9212999153137207,
+        -0.7310856175422669,
+        0.600700159072876,
+        -0.22730002224445342,
+        0.01660003185272217,
+        3.1352000045776367,
+        -0.7305000233650207,
+        0.5275000143051147
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261125",
+      "sample": "corner2"
+    },
+    {
+      "passed": true,
+      "mass": 0.5,
+      "delay_steps": 4,
+      "stop_at": null,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "SETTLE",
+          "time_s": 17.0
+        },
+        {
+          "state": "HOLD",
+          "time_s": 19.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 22.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 24.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 25.02
+        }
+      ],
+      "peak_speed": 0.35442831236506445,
+      "peak_tracking_error": 0.0639809572158791,
+      "peak_torque": 6.61706074548718,
+      "peak_active_tracking_error": 0.047972635917826745,
+      "peak_fixture_tilt_deg": 0.035827396549352415,
+      "max_target_step": 0.0017134747766200942,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.11920022547245025,
+        0.06439993858337402,
+        -2.9212999153137207,
+        -0.7310856175422669,
+        0.600700159072876,
+        -0.22730002224445342,
+        0.01660003185272217,
+        3.1352000045776367,
+        -0.7305000233650207,
+        0.5275000143051147
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261125",
+      "sample": "corner2"
+    },
+    {
+      "passed": true,
+      "mass": 0.5,
+      "delay_steps": 4,
+      "stop_at": 7.0,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "PAUSING",
+          "time_s": 7.0
+        },
+        {
+          "state": "PAUSED",
+          "time_s": 9.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 12.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 14.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 15.02
+        }
+      ],
+      "peak_speed": 0.35442831236506445,
+      "peak_tracking_error": 0.30403230636738054,
+      "peak_torque": 6.61706074548718,
+      "peak_active_tracking_error": 0.047972635917826745,
+      "peak_fixture_tilt_deg": 0.035827396549352415,
+      "max_target_step": 0.0014999255003366185,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.11920022547245025,
+        0.06439993858337402,
+        -2.9212999153137207,
+        -0.7310856175422669,
+        0.600700159072876,
+        -0.22730002224445342,
+        0.01660003185272217,
+        3.1352000045776367,
+        -0.7305000233650207,
+        0.5275000143051147
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261125",
+      "sample": "corner2"
+    },
+    {
+      "passed": true,
+      "mass": 0.0,
+      "delay_steps": 0,
+      "stop_at": null,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "SETTLE",
+          "time_s": 17.0
+        },
+        {
+          "state": "HOLD",
+          "time_s": 19.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 22.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 24.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 25.02
+        }
+      ],
+      "peak_speed": 0.36168898929128707,
+      "peak_tracking_error": 0.06465405379424247,
+      "peak_torque": 6.3938468886749575,
+      "peak_active_tracking_error": 0.04423691388578932,
+      "peak_fixture_tilt_deg": 0.029738899201693664,
+      "max_target_step": 0.0018058519053615885,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.15920022547245025,
+        0.10439993858337403,
+        -2.9612999153137207,
+        -0.6910856175422668,
+        0.560700159072876,
+        -0.18730002224445344,
+        -0.023399968147277832,
+        3.1752000045776367,
+        -0.7705000233650208,
+        0.5675000143051148
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261125",
+      "sample": "corner3"
+    },
+    {
+      "passed": true,
+      "mass": 0.0,
+      "delay_steps": 0,
+      "stop_at": 7.0,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "PAUSING",
+          "time_s": 7.0
+        },
+        {
+          "state": "PAUSED",
+          "time_s": 9.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 12.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 14.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 15.02
+        }
+      ],
+      "peak_speed": 0.36168898929128707,
+      "peak_tracking_error": 0.3205993427600975,
+      "peak_torque": 6.3938468886749575,
+      "peak_active_tracking_error": 0.04423691388578932,
+      "peak_fixture_tilt_deg": 0.029738899201693664,
+      "max_target_step": 0.0015807897260244896,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.15920022547245025,
+        0.10439993858337403,
+        -2.9612999153137207,
+        -0.6910856175422668,
+        0.560700159072876,
+        -0.18730002224445344,
+        -0.023399968147277832,
+        3.1752000045776367,
+        -0.7705000233650208,
+        0.5675000143051148
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261125",
+      "sample": "corner3"
+    },
+    {
+      "passed": true,
+      "mass": 0.0,
+      "delay_steps": 4,
+      "stop_at": null,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "SETTLE",
+          "time_s": 17.0
+        },
+        {
+          "state": "HOLD",
+          "time_s": 19.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 22.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 24.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 25.02
+        }
+      ],
+      "peak_speed": 0.37115384351438935,
+      "peak_tracking_error": 0.06398244503209811,
+      "peak_torque": 6.618212096325635,
+      "peak_active_tracking_error": 0.04894422643716467,
+      "peak_fixture_tilt_deg": 0.02979865443220912,
+      "max_target_step": 0.0018058519053615885,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.15920022547245025,
+        0.10439993858337403,
+        -2.9612999153137207,
+        -0.6910856175422668,
+        0.560700159072876,
+        -0.18730002224445344,
+        -0.023399968147277832,
+        3.1752000045776367,
+        -0.7705000233650208,
+        0.5675000143051148
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261125",
+      "sample": "corner3"
+    },
+    {
+      "passed": true,
+      "mass": 0.0,
+      "delay_steps": 4,
+      "stop_at": 7.0,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "PAUSING",
+          "time_s": 7.0
+        },
+        {
+          "state": "PAUSED",
+          "time_s": 9.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 12.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 14.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 15.02
+        }
+      ],
+      "peak_speed": 0.37115384351438935,
+      "peak_tracking_error": 0.3184109386379395,
+      "peak_torque": 6.618212096325635,
+      "peak_active_tracking_error": 0.04894422643716467,
+      "peak_fixture_tilt_deg": 0.02979865443220912,
+      "max_target_step": 0.0015807897260244896,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.15920022547245025,
+        0.10439993858337403,
+        -2.9612999153137207,
+        -0.6910856175422668,
+        0.560700159072876,
+        -0.18730002224445344,
+        -0.023399968147277832,
+        3.1752000045776367,
+        -0.7705000233650208,
+        0.5675000143051148
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261125",
+      "sample": "corner3"
+    },
+    {
+      "passed": true,
+      "mass": 0.5,
+      "delay_steps": 0,
+      "stop_at": null,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "SETTLE",
+          "time_s": 17.0
+        },
+        {
+          "state": "HOLD",
+          "time_s": 19.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 22.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 24.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 25.02
+        }
+      ],
+      "peak_speed": 0.36179379872318596,
+      "peak_tracking_error": 0.06465259964977324,
+      "peak_torque": 6.39332183152446,
+      "peak_active_tracking_error": 0.04424662205107399,
+      "peak_fixture_tilt_deg": 0.035726346382881885,
+      "max_target_step": 0.0018058519053615885,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.15920022547245025,
+        0.10439993858337403,
+        -2.9612999153137207,
+        -0.6910856175422668,
+        0.560700159072876,
+        -0.18730002224445344,
+        -0.023399968147277832,
+        3.1752000045776367,
+        -0.7705000233650208,
+        0.5675000143051148
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261125",
+      "sample": "corner3"
+    },
+    {
+      "passed": true,
+      "mass": 0.5,
+      "delay_steps": 0,
+      "stop_at": 7.0,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "PAUSING",
+          "time_s": 7.0
+        },
+        {
+          "state": "PAUSED",
+          "time_s": 9.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 12.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 14.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 15.02
+        }
+      ],
+      "peak_speed": 0.36179379872318596,
+      "peak_tracking_error": 0.32061062642360055,
+      "peak_torque": 6.39332183152446,
+      "peak_active_tracking_error": 0.04424662205107399,
+      "peak_fixture_tilt_deg": 0.035726346382881885,
+      "max_target_step": 0.0015807897260244896,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.15920022547245025,
+        0.10439993858337403,
+        -2.9612999153137207,
+        -0.6910856175422668,
+        0.560700159072876,
+        -0.18730002224445344,
+        -0.023399968147277832,
+        3.1752000045776367,
+        -0.7705000233650208,
+        0.5675000143051148
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261125",
+      "sample": "corner3"
+    },
+    {
+      "passed": true,
+      "mass": 0.5,
+      "delay_steps": 4,
+      "stop_at": null,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "SETTLE",
+          "time_s": 17.0
+        },
+        {
+          "state": "HOLD",
+          "time_s": 19.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 22.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 24.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 25.02
+        }
+      ],
+      "peak_speed": 0.3712607636094499,
+      "peak_tracking_error": 0.06398095721587795,
+      "peak_torque": 6.61789310510575,
+      "peak_active_tracking_error": 0.0489523916931105,
+      "peak_fixture_tilt_deg": 0.03578473440360402,
+      "max_target_step": 0.0018058519053615885,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.15920022547245025,
+        0.10439993858337403,
+        -2.9612999153137207,
+        -0.6910856175422668,
+        0.560700159072876,
+        -0.18730002224445344,
+        -0.023399968147277832,
+        3.1752000045776367,
+        -0.7705000233650208,
+        0.5675000143051148
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261125",
+      "sample": "corner3"
+    },
+    {
+      "passed": true,
+      "mass": 0.5,
+      "delay_steps": 4,
+      "stop_at": 7.0,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "PAUSING",
+          "time_s": 7.0
+        },
+        {
+          "state": "PAUSED",
+          "time_s": 9.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 12.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 14.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 15.02
+        }
+      ],
+      "peak_speed": 0.3712607636094499,
+      "peak_tracking_error": 0.31842239671499056,
+      "peak_torque": 6.61789310510575,
+      "peak_active_tracking_error": 0.0489523916931105,
+      "peak_fixture_tilt_deg": 0.03578473440360402,
+      "max_target_step": 0.0015807897260244896,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.15920022547245025,
+        0.10439993858337403,
+        -2.9612999153137207,
+        -0.6910856175422668,
+        0.560700159072876,
+        -0.18730002224445344,
+        -0.023399968147277832,
+        3.1752000045776367,
+        -0.7705000233650208,
+        0.5675000143051148
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261125",
+      "sample": "corner3"
+    }
+  ],
+  "old_start_cases": [
+    {
+      "passed": true,
+      "mass": 0.0,
+      "delay_steps": 0,
+      "stop_at": null,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "SETTLE",
+          "time_s": 17.0
+        },
+        {
+          "state": "HOLD",
+          "time_s": 19.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 22.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 24.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 25.02
+        }
+      ],
+      "peak_speed": 0.33871769882282454,
+      "peak_tracking_error": 0.06465405379424612,
+      "peak_torque": 5.333790770961315,
+      "peak_active_tracking_error": 0.03912159788075764,
+      "peak_fixture_tilt_deg": 0.04203152996746994,
+      "max_target_step": 0.0017380849454627922,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.3032,
+        0.0429,
+        -2.983,
+        -0.741586,
+        0.4645,
+        -0.285685,
+        0.1141,
+        3.3212,
+        -0.6927,
+        0.4043
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261119",
+      "sample": "center"
+    },
+    {
+      "passed": true,
+      "mass": 0.0,
+      "delay_steps": 0,
+      "stop_at": 7.0,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "PAUSING",
+          "time_s": 7.0
+        },
+        {
+          "state": "PAUSED",
+          "time_s": 9.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 12.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 14.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 15.02
+        }
+      ],
+      "peak_speed": 0.33871769882282454,
+      "peak_tracking_error": 0.2984312910955654,
+      "peak_torque": 5.333790770961315,
+      "peak_active_tracking_error": 0.03912159788075764,
+      "peak_fixture_tilt_deg": 0.04203152996746994,
+      "max_target_step": 0.0015214685194218092,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.3032,
+        0.0429,
+        -2.983,
+        -0.741586,
+        0.4645,
+        -0.285685,
+        0.1141,
+        3.3212,
+        -0.6927,
+        0.4043
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261119",
+      "sample": "center"
+    },
+    {
+      "passed": true,
+      "mass": 0.0,
+      "delay_steps": 4,
+      "stop_at": null,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "SETTLE",
+          "time_s": 17.0
+        },
+        {
+          "state": "HOLD",
+          "time_s": 19.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 22.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 24.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 25.02
+        }
+      ],
+      "peak_speed": 0.3486819510203078,
+      "peak_tracking_error": 0.0639824450321016,
+      "peak_torque": 5.461682982792539,
+      "peak_active_tracking_error": 0.04371404581217564,
+      "peak_fixture_tilt_deg": 0.04237093464542991,
+      "max_target_step": 0.0017380849454627922,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.3032,
+        0.0429,
+        -2.983,
+        -0.741586,
+        0.4645,
+        -0.285685,
+        0.1141,
+        3.3212,
+        -0.6927,
+        0.4043
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261119",
+      "sample": "center"
+    },
+    {
+      "passed": true,
+      "mass": 0.0,
+      "delay_steps": 4,
+      "stop_at": 7.0,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "PAUSING",
+          "time_s": 7.0
+        },
+        {
+          "state": "PAUSED",
+          "time_s": 9.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 12.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 14.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 15.02
+        }
+      ],
+      "peak_speed": 0.3486819510203078,
+      "peak_tracking_error": 0.2961562237981453,
+      "peak_torque": 5.461682982792539,
+      "peak_active_tracking_error": 0.04371404581217564,
+      "peak_fixture_tilt_deg": 0.04237093464542991,
+      "max_target_step": 0.0015214685194218092,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.3032,
+        0.0429,
+        -2.983,
+        -0.741586,
+        0.4645,
+        -0.285685,
+        0.1141,
+        3.3212,
+        -0.6927,
+        0.4043
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261119",
+      "sample": "center"
+    },
+    {
+      "passed": true,
+      "mass": 0.5,
+      "delay_steps": 0,
+      "stop_at": null,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "SETTLE",
+          "time_s": 17.0
+        },
+        {
+          "state": "HOLD",
+          "time_s": 19.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 22.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 24.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 25.02
+        }
+      ],
+      "peak_speed": 0.3387456685524599,
+      "peak_tracking_error": 0.06465259964977663,
+      "peak_torque": 5.332839769071327,
+      "peak_active_tracking_error": 0.03913047965984062,
+      "peak_fixture_tilt_deg": 0.04577271477037819,
+      "max_target_step": 0.0017380849454627922,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.3032,
+        0.0429,
+        -2.983,
+        -0.741586,
+        0.4645,
+        -0.285685,
+        0.1141,
+        3.3212,
+        -0.6927,
+        0.4043
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261119",
+      "sample": "center"
+    },
+    {
+      "passed": true,
+      "mass": 0.5,
+      "delay_steps": 0,
+      "stop_at": 7.0,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "PAUSING",
+          "time_s": 7.0
+        },
+        {
+          "state": "PAUSED",
+          "time_s": 9.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 12.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 14.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 15.02
+        }
+      ],
+      "peak_speed": 0.3387456685524599,
+      "peak_tracking_error": 0.2984431482636159,
+      "peak_torque": 5.332839769071327,
+      "peak_active_tracking_error": 0.03913047965984062,
+      "peak_fixture_tilt_deg": 0.04577271477037819,
+      "max_target_step": 0.0015214685194218092,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.3032,
+        0.0429,
+        -2.983,
+        -0.741586,
+        0.4645,
+        -0.285685,
+        0.1141,
+        3.3212,
+        -0.6927,
+        0.4043
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261119",
+      "sample": "center"
+    },
+    {
+      "passed": true,
+      "mass": 0.5,
+      "delay_steps": 4,
+      "stop_at": null,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "SETTLE",
+          "time_s": 17.0
+        },
+        {
+          "state": "HOLD",
+          "time_s": 19.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 22.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 24.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 25.02
+        }
+      ],
+      "peak_speed": 0.3487132333470327,
+      "peak_tracking_error": 0.06398095721588128,
+      "peak_torque": 5.460746431641098,
+      "peak_active_tracking_error": 0.04372060609048367,
+      "peak_fixture_tilt_deg": 0.04607691074980905,
+      "max_target_step": 0.0017380849454627922,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.3032,
+        0.0429,
+        -2.983,
+        -0.741586,
+        0.4645,
+        -0.285685,
+        0.1141,
+        3.3212,
+        -0.6927,
+        0.4043
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261119",
+      "sample": "center"
+    },
+    {
+      "passed": true,
+      "mass": 0.5,
+      "delay_steps": 4,
+      "stop_at": 7.0,
+      "final_state": "DONE",
+      "reason": "",
+      "events": [
+        {
+          "state": "CAPTURE",
+          "time_s": 0.0
+        },
+        {
+          "state": "MOVE",
+          "time_s": 1.0
+        },
+        {
+          "state": "PAUSING",
+          "time_s": 7.0
+        },
+        {
+          "state": "PAUSED",
+          "time_s": 9.0
+        },
+        {
+          "state": "RELEASE",
+          "time_s": 12.02
+        },
+        {
+          "state": "DAMP",
+          "time_s": 14.02
+        },
+        {
+          "state": "DONE",
+          "time_s": 15.02
+        }
+      ],
+      "peak_speed": 0.3487132333470327,
+      "peak_tracking_error": 0.29616823475779186,
+      "peak_torque": 5.460746431641098,
+      "peak_active_tracking_error": 0.04372060609048367,
+      "peak_fixture_tilt_deg": 0.04607691074980905,
+      "max_target_step": 0.0015214685194218092,
+      "contacts": 0,
+      "max_joint_limit_violation_rad": 0.0,
+      "origin_rad": [
+        -0.3032,
+        0.0429,
+        -2.983,
+        -0.741586,
+        0.4645,
+        -0.285685,
+        0.1141,
+        3.3212,
+        -0.6927,
+        0.4043
+      ],
+      "fixture": "fixed base at 1.6m, feet clear; NOT compliant gantry or ground stance",
+      "policy_calls": 0,
+      "hardware_validated": false,
+      "start_reference": "20261119",
+      "sample": "center"
+    }
+  ],
+  "hardware_validated": false,
+  "limitations": [
+    "Rigid mocap weld at 1.6m, not compliant gantry",
+    "Center plus four corners sampled, not exhaustive envelope proof",
+    "No ground stance or policy handoff tested"
+  ]
+}

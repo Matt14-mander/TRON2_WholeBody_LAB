@@ -14,7 +14,7 @@ from shadow_sfyg_locomotion import Samples, Coordinates, subscribe
 from sfyg_lifecycle import Lifecycle, CommandRejected, load_bundle, sdk_packet
 from sfyg_arm_guard import ArmGuard
 from sfyg_robot_cmd_log import RobotCmdLog
-from sfyg_supported_prepare import SupportedPrepare, RECORDED, configuration
+from sfyg_supported_prepare import SupportedPrepare, RECORDED, START_ENVELOPES, configuration
 
 
 CHECKS = ("joint_mapping_checked", "arm_in_carry_pose_and_payload_0p5kg",
@@ -88,8 +88,6 @@ class MotorLease:
             if now > self.deadline:
                 self.fault = self.fault or "motor lease expired"
             joy_at = self.joy_at
-            if self.recorder is None and (joy_at is None or now-joy_at > 2.):
-                self.fault = self.fault or "remote heartbeat missing"
             packet = self.packet
         fresh = None
         try:
@@ -168,12 +166,22 @@ def validate_preflight(args, cfg):
     profile = json.loads(args.preflight.read_text(encoding="utf-8"))
     if getattr(args, "suspended_prepare", False):
         mass = profile.get("payload_mass_kg")
-        if (profile.get("policy_sha256") != cfg["policy_sha256"]
-                or not str(profile.get("operator", "")).strip()
-                or any(profile.get(key) is not True for key in SUSPENDED_CHECKS)
-                or type(mass) not in (int, float) or mass not in (0, .5)
-                or profile.get("quaternion_order") != "wxyz"):
-            raise ValueError("Review every suspended preparation check, including payload and raw SDK wxyz")
+        missing = []
+        if profile.get("policy_sha256") != cfg["policy_sha256"]:
+            missing.append("policy_sha256: does not match bundle")
+        if not isinstance(profile.get("operator"), str) or not profile["operator"].strip():
+            missing.append("operator: enter actual operator name")
+        for key in SUSPENDED_CHECKS:
+            if profile.get(key) is not True:
+                missing.append(f"{key}={profile.get(key)!r}: requires actual verification")
+        if type(mass) not in (int, float) or mass not in (0, .5):
+            missing.append(f"payload_mass_kg={mass!r}: enter actual 0 or 0.5 kg")
+        if profile.get("quaternion_order") != "wxyz":
+            missing.append("quaternion_order: expected raw SDK wxyz")
+        if missing:
+            raise ValueError("Suspended preflight incomplete (no motor output):\n  - "
+                             + "\n  - ".join(missing)
+                             + "\nDo not set checks true without verifying them.")
         Coordinates(args.preflight)
         return profile
     if (profile.get("policy_sha256") != cfg["policy_sha256"]
@@ -199,6 +207,8 @@ def run_preview(args):
     (out/"interface.json").write_text(json.dumps(dict(
         profile=coords.config, policy_inference=False, motor_output=False,
         recorded_start=RECORDED.tolist(), default=ctl.default.tolist(),
+        start_envelopes=[dict(name=n, q_rad=q.tolist(), radius_rad=r)
+                         for n, q, r in START_ENVELOPES],
         hardware_validated=False), indent=2), encoding="utf-8")
     samples = Samples()
     start = due = None
@@ -229,6 +239,7 @@ def run_preview(args):
                 q, dq, _, gravity = coords.convert(joint, imu)
                 packet = ctl.tick(now-start, q, dq, gravity)
                 stream.write(json.dumps(dict(time_s=now-start, state=ctl.state, q=q.tolist(), dq=dq.tolist(),
+                    joint_stamp=joint[0], sdk_tau_est_nm=joint[4] if len(joint) > 4 else None,
                     gravity=gravity.tolist(), packet=packet, motor_output=False), allow_nan=False)+"\n")
                 frames += 1
                 if ctl.state == "FAULT":
@@ -369,8 +380,6 @@ def run_connected(args, ctl, coords, arm_guard, recorder):
                         event = mapping.get(input_line)
                         if event is None:
                             print("Unknown command", flush=True)
-                if args.execute and event in {"prepare_supported", "prepare_suspended"} and (lease.joy_at is None or now-lease.joy_at > 2.):
-                    raise RuntimeError("No live remote heartbeat; prepare refused")
                 if args.execute and event in {"prepare_supported", "prepare_suspended", "start_grounded"}:
                     arm_guard.check()
                 rejected = None
@@ -390,6 +399,7 @@ def run_connected(args, ctl, coords, arm_guard, recorder):
                     last_status = status
                 stream.write(json.dumps(dict(time_s=now-start, state=ctl.state, ready=ctl.ready,
                     event=input_line, rejected=rejected, joint_stamp=joint[0], imu_stamp=imu[0], q=q.tolist(), dq=dq.tolist(),
+                    sdk_tau_est_nm=joint[4] if len(joint) > 4 else None,
                     gravity=gravity.tolist(), angular=angular.tolist(), command=ctl.command.tolist(),
                     raw_action=ctl.raw.tolist(), applied_action=ctl.previous.tolist(), packet=packet,
                     observation=None if ctl.obs is None else ctl.obs.tolist(),

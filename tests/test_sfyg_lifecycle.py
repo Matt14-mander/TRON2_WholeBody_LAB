@@ -35,6 +35,24 @@ def config():
 
 
 class LifecycleTest(unittest.TestCase):
+    def test_optional_feedback_torque_is_copied_with_its_joint_sample(self):
+        samples = hardware.Samples()
+        msg = SimpleNamespace(stamp=1, q=[0.]*10, dq=[0.]*10, tau=list(range(10)))
+        samples.joint(msg)
+        msg.tau[4] = 99
+        self.assertEqual(samples.data["joint"][4], tuple(range(10)))
+        for bad in (None, [1.]*9, [float("nan")]*10, [float("inf")]*10):
+            msg.stamp += 1
+            msg.tau = bad
+            samples.joint(msg)
+            self.assertEqual(samples.data["joint"][0], msg.stamp)
+            self.assertIsNone(samples.data["joint"][4])
+        del msg.tau
+        msg.stamp += 1
+        samples.joint(msg)
+        self.assertIsNone(samples.data["joint"][4])
+        self.assertIsNone(samples.error)
+
     def test_sender_populates_tron2_fields_each_publish(self):
         class RobotCmd:
             __slots__ = ("stamp", "mode", "parallel_solve_required", "motor_names",
@@ -230,6 +248,10 @@ class LifecycleTest(unittest.TestCase):
 
     def test_suspended_without_payload_can_hold_and_release_only(self):
         q, _ = self.suspended_hold(allow_policy=False)
+        self.assertIs(json.loads(json.dumps({"ready": self.ctl.ready}))["ready"], True)
+        self.tick(q=q + .09)
+        self.assertEqual(self.ctl.state, "HOLD")
+        self.assertIs(json.loads(json.dumps({"ready": self.ctl.ready}))["ready"], False)
         with self.assertRaisesRegex(core.CommandRejected, "0.5 kg"):
             self.ctl.tick(self.now+.02, q, np.zeros(10), np.zeros(3), [0., 0., -1.], "start_grounded")
         self.tick("release_supported", q=q)
@@ -386,7 +408,6 @@ class HardwareTest(unittest.TestCase):
         self.now, self.sent = 1., []
         samples = SimpleNamespace(snapshot=lambda *args: True)
         lease = hardware.MotorLease(self.sent.append, samples, core.Coordinates(None), [5.]*10, lambda: self.now)
-        lease.joy_at = self.now
         return lease
 
     def test_unarmed_no_output_expiry_damps_and_cannot_rearm(self):
@@ -404,7 +425,7 @@ class HardwareTest(unittest.TestCase):
         lease.pump()
         self.assertEqual(self.sent[-1]["kp"], [0.]*10)
 
-    def test_sensor_remote_inference_watchdogs(self):
+    def test_sensor_and_inference_watchdogs(self):
         p = dict(q=[0.]*10, kp=[100.]*10, kd=[5.]*10)
         lease = self.lease()
         lease.renew(p, self.now)
@@ -413,20 +434,57 @@ class HardwareTest(unittest.TestCase):
         self.assertIn("stale", lease.fault)
         self.assertEqual(self.sent[-1]["kp"], [0.]*10)
         lease = self.lease()
-        lease.renew(p, self.now)
-        lease.joystick(SimpleNamespace(buttons=[0,0,1,0,1,0]))
-        lease.pump()
-        self.assertIn("abort", lease.fault)
-        self.assertEqual(self.sent[-1]["kp"], [0.]*10)
-        lease = self.lease()
-        self.now += 3.62  # Field measurement: remote silent, but motor lease just renewed.
-        lease.renew(p, self.now)
-        lease.pump()
-        self.assertEqual(lease.fault, "remote heartbeat missing")
-        self.assertEqual(self.sent[-1]["kp"], [0.]*10)
-        lease = self.lease()
         lease.renew(p, self.now-.041)
         self.assertIn("inference", lease.fault)
+
+    def test_idle_joystick_and_latched_remote_abort(self):
+        packet = dict(q=[0.]*10, kp=[100.]*10, kd=[5.]*10)
+        for button in (0, 2):
+            with self.subTest(button=button):
+                lease = self.lease()
+                lease.renew(packet, self.now)
+                lease.pump()  # No joystick frame since startup.
+                self.assertEqual(self.sent[-1]["kp"], packet["kp"])
+                released = SimpleNamespace(buttons=[0]*6)
+                lease.joystick(released)
+                self.now += 12
+                lease.renew(packet, self.now)
+                lease.pump()
+                self.assertIsNone(lease.fault)
+                self.assertEqual(self.sent[-1]["kp"], packet["kp"])
+                buttons = [0]*6
+                buttons[button] = buttons[4] = 1
+                lease.joystick(SimpleNamespace(buttons=buttons))
+                lease.joystick(released)
+                lease.renew(packet, self.now)
+                lease.pump()
+                self.assertIn("abort", lease.fault)
+                self.assertEqual(self.sent[-1]["kp"], [0.]*10)
+
+    def test_execute_prepare_with_no_remote_frames(self):
+        for mode, pose, expected in (("supported", [0.]*10, "PREPARE"),
+                                     ("suspended", RECORDED, "CAPTURE")):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as d:
+                cfg = config()
+                suspended = SupportedPrepare(cfg) if mode == "suspended" else None
+                ctl = core.Lifecycle(cfg, ConstantPolicy(), suspended=suspended)
+                lines = iter(["prepare " + mode, "abort"])
+                inputs = SimpleNamespace(empty=lambda: False, get_nowait=lambda: next(lines))
+                robot = SimpleNamespace(subscribeSensorJoy=lambda callback: True)
+                ticks = iter([1, 2])
+                def snapshot(*args):
+                    stamp = next(ticks)
+                    return 0, (stamp, 0, pose, [0.]*10), (stamp, 0, [1,0,0,0], [0.]*3)
+                args = SimpleNamespace(robot_ip="test", execute=True, output_dir=Path(d))
+                with patch.object(hardware, "subscribe", return_value=robot), \
+                     patch.object(hardware, "make_sender", return_value=lambda wire: None), \
+                     patch.object(hardware.Samples, "snapshot", snapshot), \
+                     patch.object(hardware.queue, "Queue", return_value=inputs), \
+                     patch.object(hardware.threading.Thread, "start"), \
+                     patch.object(hardware.MotorLease, "close"), \
+                     self.assertRaisesRegex(RuntimeError, "operator abort"):
+                    hardware.run_connected(args, ctl, core.Coordinates(None), SimpleNamespace(check=lambda: None), None)
+                self.assertEqual(ctl.events[0]["state"], expected)
 
     def test_no_execute_never_constructs_motor_sender(self):
         def connect(ip, samples):

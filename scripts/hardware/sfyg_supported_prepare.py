@@ -1,12 +1,37 @@
 """Suspended, feet-clear preparation only. No policy evaluation or auto handoff."""
 import json
+from pathlib import Path
 import numpy as np
 from sfyg_lifecycle import POLICY_SHA, DEPLOYMENT_SHA, smooth, CommandRejected
-from shadow_sfyg_locomotion import sha256, vec
+from shadow_sfyg_locomotion import LEG_NAMES, sha256, vec
 
 # Recorded 2026-11-19 pose. This is a narrow commissioning envelope, not get-up.
 RECORDED = np.array([-.3032, .0429, -2.983, -.741586, .4645,
                      -.285685, .1141, 3.3212, -.6927, .4043])
+RECORDED_20261125 = np.array([
+    -.13920022547245026, .08439993858337402, -2.9412999153137207,
+    -.7110856175422668, .580700159072876, -.20730002224445343,
+    -.003399968147277832, 3.1552000045776367, -.7505000233650208,
+    .5475000143051147])
+RECORDED_20261126 = np.array([
+    -0.08550025522708893, 0.009399652481079102, -3.097599506378174,
+    -0.11360008269548416, 0.06599998474121094, -0.146699920296669,
+    -0.013799786567687988, 3.140200138092041, -0.3022001385688782,
+    0.1602998971939087])
+RECORDED_20261126_FEET_CLEAR = np.array([
+    -0.1290002018213272, 0.0009996891021728516, -3.0820999145507812,
+    -0.06259996443986893, 0.03040003776550293, -0.07789994776248932,
+    0.0009001493453979492, 3.185500144958496, 0.011600017547607422,
+    -0.03589994087815285])
+# Separate neighborhoods, not a widened box connecting unrelated poses.
+START_ENVELOPES = (("20261119", RECORDED, .08),
+                   ("20261125", RECORDED_20261125, .02),
+                   ("20261126", RECORDED_20261126, .02),
+                   ("20261126_feet_clear", RECORDED_20261126_FEET_CLEAR, .02))
+
+
+def start_envelope(q):
+    return min(START_ENVELOPES, key=lambda item: float(max(abs(q-item[1])))/item[2])
 
 
 def configuration(bundle):
@@ -20,21 +45,16 @@ def tilt_degrees(gravity):
     return float(np.degrees(np.arccos(np.clip(-gravity[2], -1, 1))))
 
 
-def start_rejection(q, dq, gravity, tilt):
-    if not .99 <= np.linalg.norm(gravity) <= 1.01:
-        return 'Invalid gravity vector'
-    if max(abs(q-RECORDED)) > .08:
-        return 'Outside tested suspended start: recorded pose +/-0.08rad'
-    if max(abs(dq)) > .1:
-        return 'Suspended start is not still: joint speed exceeds 0.1rad/s'
-    if tilt >= 12:
-        return 'Suspended start tilt must be below 12deg'
-    return None
-
-
 class SupportedPrepare:
     def __init__(self, cfg):
         self.default = vec(cfg['defaults'][:10], 10)
+        # The policy and USD share joint coordinates, including the yaw offsets.
+        reference = Path(__file__).resolve().parents[1] / 'mujoco' / 'sfyg_asset_reference.json'
+        joints = json.loads(reference.read_text(encoding='utf-8'))['joints']
+        self.lower = np.deg2rad(vec([joints[n]['lower'] for n in LEG_NAMES], 10))
+        self.upper = np.deg2rad(vec([joints[n]['upper'] for n in LEG_NAMES], 10))
+        if np.any(self.default < self.lower) or np.any(self.default > self.upper):
+            raise ValueError('Prepare target outside SFYG joint limits')
         self.kp = np.array([a['kp'] for a in cfg['actuators'][:10]], float)
         self.kd = np.array([a['kd'] for a in cfg['actuators'][:10]], float)
         self.effort = np.array([a['effort'] for a in cfg['actuators'][:10]], float)
@@ -63,12 +83,32 @@ class SupportedPrepare:
     def move_target(self, origin, fraction):
         return origin + smooth(fraction)*(self.default-origin)
 
+    def start_rejection(self, q, dq, gravity, tilt):
+        if not .99 <= np.linalg.norm(gravity) <= 1.01:
+            return 'Invalid gravity vector'
+        # The monotone interpolation stays between the measured start and the target.
+        outside = np.flatnonzero((q < self.lower) | (q > self.upper))
+        if outside.size:
+            i = outside[0]
+            return (f'{LEG_NAMES[i]} start {q[i]:.4f}rad outside SFYG joint limits '
+                    f'[{self.lower[i]:.4f}, {self.upper[i]:.4f}]rad')
+        if max(abs(dq)) > .1:
+            return 'Suspended start is not still: joint speed exceeds 0.1rad/s'
+        if tilt >= 12:
+            return 'Suspended start tilt must be below 12deg'
+        return None
+
     def preview(self, q, dq, gravity):
+        q, dq, gravity = vec(q, 10), vec(dq, 10), vec(gravity, 3)
         tilt = tilt_degrees(gravity)
-        error = q-RECORDED
-        rejection = start_rejection(q, dq, gravity, tilt)
+        # Keep historical comparison fields for existing log readers only.
+        name, origin, radius = start_envelope(q)
+        error = q-origin
+        rejection = self.start_rejection(q, dq, gravity, tilt)
         report = dict(measured_start_rad=q.tolist(), start_error_rad=error.tolist(),
-                      start_within_envelope=bool(max(abs(error)) <= .08),
+                      start_rule='measured_joint_angles', start_reference=name, start_reference_rad=origin.tolist(),
+                      start_radius_rad=radius,
+                      start_within_envelope=bool(max(abs(error)) <= radius + 1e-12),
                       max_joint_speed_rad_s=float(max(abs(dq))), tilt_deg=tilt,
                       start_gate_passed=rejection is None, start_rejection=rejection,
                       prepare_target=self.default.tolist(), policy_calls=0, motor_output=False)
@@ -82,7 +122,7 @@ class SupportedPrepare:
         return report
 
     def settled(self, q, dq):
-        return max(abs(q-self.target)) < .08 and max(abs(dq)) < .1
+        return bool(max(abs(q-self.target)) < .08 and max(abs(dq)) < .1)
 
     def tick(self, now, q, dq, gravity, event=None):
         q, dq, gravity = vec(q, 10), vec(dq, 10), vec(gravity, 3)
@@ -90,7 +130,7 @@ class SupportedPrepare:
         if event == 'prepare suspended':
             if self.state != 'WAIT':
                 raise CommandRejected('Prepare only from WAIT')
-            rejection = start_rejection(q, dq, gravity, tilt)
+            rejection = self.start_rejection(q, dq, gravity, tilt)
             if rejection is not None:
                 raise CommandRejected(rejection)
         elif event == 'release supported' and self.state not in ('HOLD', 'PAUSED'):

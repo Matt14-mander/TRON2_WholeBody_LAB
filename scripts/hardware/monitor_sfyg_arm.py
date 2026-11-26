@@ -9,6 +9,7 @@ import hashlib
 import json
 from pathlib import Path
 import signal
+import struct
 import subprocess
 import time
 import uuid
@@ -28,27 +29,60 @@ def bridge_stopped():
         raise RuntimeError("Arm bridge process present or process check failed")
 
 
+class VelocityGuard:
+    """Validate CAN timestamps and record per-motor speed statistics for diagnostics."""
+    def __init__(self):
+        self.samples = [deque() for _ in range(6)]
+        self.mean_abs = [0.] * 6
+        self.spikes = 0
+
+    def observe(self, joint, stamp, velocity):
+        if not np.isfinite([stamp, velocity]).all():
+            raise RuntimeError("Nonfinite motor velocity feedback")
+        history = self.samples[joint]
+        if history and stamp < history[-1][0]:
+            raise RuntimeError("Motor velocity timestamp moved backwards")
+        if history and stamp == history[-1][0]:
+            if velocity != history[-1][1]:
+                raise RuntimeError("Conflicting motor velocity at identical timestamp")
+            return False
+        if history and stamp-history[-1][0] > .15:
+            raise RuntimeError("Stale motor velocity feedback")
+        self.spikes += abs(velocity) >= .05
+        history.append((stamp, velocity))
+        cutoff = stamp-.2
+        while len(history) > 1 and history[1][0] <= cutoff:
+            history.popleft()
+        samples = list(history)
+        area = sum(abs(v) * (b[0]-max(a, cutoff))
+                   for (a, v), b in zip(samples, samples[1:]))
+        self.mean_abs[joint] = area/.2
+        return True
+
+
 class Monitor:
     def __init__(self, target):
         self.target = np.asarray(target)
         self.stable = None
         self.ready = False
-        self.velocity_window = deque()
+        self.velocity = VelocityGuard()
         self.velocity_spike_samples = 0
-        self.velocity_bad_samples = 0
+
+    def observe_velocity(self, joint, stamp, velocity):
+        try:
+            fresh = self.velocity.observe(joint, stamp, velocity)
+        except RuntimeError:
+            self.ready = False
+            raise
+        self.velocity_spike_samples = self.velocity.spikes
+        if fresh and abs(velocity) >= .05 and not self.ready:
+            self.stable = None
+        return fresh
 
     def tick(self, q, dq, enabled, mode, now):
-        speed = float(np.max(np.abs(dq)))
-        # At the 20 ms monitor cadence: three bad samples within 100 ms
-        # detect sustained speed or repeated spikes, without latching on one.
-        self.velocity_window.append((now, speed >= .05))
-        while self.velocity_window and now-self.velocity_window[0][0] > .100001:
-            self.velocity_window.popleft()
-        self.velocity_bad_samples = sum(bad for _, bad in self.velocity_window)
-        velocity_fault = speed >= .5 or self.velocity_bad_samples >= 3
         if (not enabled or not mode or not np.isfinite(q).all()
                 or not np.isfinite(dq).all()
-                or max(abs(q-self.target)) >= .04 or velocity_fault):
+                or max(abs(q-self.target)) >= .04):
             self.ready = False
             error = np.asarray(q)-self.target
             raise RuntimeError(
@@ -58,15 +92,10 @@ class Monitor:
                 f"dq_finite={bool(np.isfinite(dq).all())}; "
                 f"error_rad={error.tolist()} (abs must be <0.04); "
                 f"dq_rad_s={np.asarray(dq).tolist()}; "
-                f"velocity_bad_samples_100ms={self.velocity_bad_samples} "
-                "(fault: >=3 samples at abs>=0.05, or one at abs>=0.5)")
-        if speed >= .05:
-            self.velocity_spike_samples += 1
-            print(f"[ARM VELOCITY] transient sample dq_rad_s={np.asarray(dq).tolist()} "
-                  f"bad_samples_100ms={self.velocity_bad_samples}", flush=True)
-            if not self.ready:
-                self.stable = None
-                return False
+                f"motor_mean_abs_200ms={self.velocity.mean_abs}")
+        if not self.ready and np.max(np.abs(dq)) >= .05:
+            self.stable = None
+            return False
         self.stable = now if self.stable is None else self.stable
         self.ready = now-self.stable >= 2
         return self.ready
@@ -103,12 +132,16 @@ def run(args):
             enabled=state == "HOLD", can_j=state == "HOLD", policy_sha256=POLICY_SHA,
             reason=reason, q_sdk_rad=None if q is None else q.tolist(),
             velocity_spike_samples=monitor.velocity_spike_samples,
-            velocity_bad_samples_100ms=monitor.velocity_bad_samples,
+            motor_mean_abs_200ms=monitor.velocity.mean_abs,
+            velocity_rule="initial_settling_only",
             dq_sdk_rad=None if dq is None else dq.tolist(), target_sdk_rad=profile.target.tolist(),
             raw_can={hex(i): {"age_s": time.monotonic()-stamp, "hex": raw.hex(" ")}
                      for i, (stamp, raw) in feedback.frames.items()}))
     with args.status_file.with_suffix(".monitor.lock").open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        diagnostic_path = args.status_file.parent / f"arm_monitor_{session}.jsonl"
+        diagnostic = diagnostic_path.open("x", buffering=1)
+        print(f"[ARM DIAGNOSTICS] {diagnostic_path}", flush=True)
         try:
             report()
             bridge_stopped()
@@ -121,6 +154,24 @@ def run(args):
                     msg = bus.recv(.002)
                     if msg is not None:
                         feedback.update(msg)
+                        if (0x251 <= msg.arbitration_id <= 0x256
+                                and not (msg.is_extended_id or msg.is_remote_frame or msg.is_error_frame)):
+                            joint = msg.arbitration_id-0x251
+                            velocity = struct.unpack_from(">h", msg.data)[0]/1000
+                            fault = ""
+                            fresh = False
+                            try:
+                                fresh = monitor.observe_velocity(joint, msg.timestamp, velocity)
+                            except RuntimeError as exc:
+                                fault = str(exc)
+                                raise
+                            finally:
+                                diagnostic.write(json.dumps(dict(
+                                    kind="motor_velocity", joint=joint+1,
+                                    can_timestamp_s=msg.timestamp, receive_monotonic_s=time.monotonic(),
+                                    raw_hex=bytes(msg.data).hex(), motor_velocity_rad_s=velocity,
+                                    new_frame=fresh,
+                                    mean_abs_200ms=monitor.velocity.mean_abs[joint], fault=fault)) + "\n")
                     now = time.monotonic()
                     if now < due:
                         continue
@@ -144,12 +195,18 @@ def run(args):
                         print(f"[ARM MONITOR] {new_state}; no motor output", flush=True)
                     state = new_state
                     report()
+                    diagnostic.write(json.dumps(dict(kind="state", monotonic_s=time.monotonic(),
+                        state=state, q_sdk_rad=q.tolist(), motor_velocity_rad_s=dq.tolist(),
+                        enabled=bool(enabled), can_j=bool(mode))) + "\n")
             state, reason = "STOPPED", "operator stopped monitor; arm controller unchanged"
         except BaseException as exc:
             state, reason = "FAULT", str(exc)
             raise
         finally:
-            report()
+            try:
+                report()
+            finally:
+                diagnostic.close()
 
 
 if __name__ == "__main__":

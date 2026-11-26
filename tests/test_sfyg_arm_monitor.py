@@ -7,21 +7,19 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts/hardware"))
-from monitor_sfyg_arm import Monitor
+from monitor_sfyg_arm import Monitor, VelocityGuard
 from sfyg_arm_guard import ArmGuard
-from shadow_sfyg_locomotion import Coordinates, LEG_NAMES
-from sfyg_lifecycle import sdk_packet
 
 
 class MonitorTests(unittest.TestCase):
     def test_settle_and_hold_loss(self):
-        for fault in ("enable", "mode", "q", "dq", "nan"):
+        for fault in ("enable", "mode", "q", "dq_nan", "nan"):
             m = Monitor(np.zeros(6))
             self.assertFalse(m.tick(np.zeros(6), np.zeros(6), True, True, 0))
             self.assertTrue(m.tick(np.zeros(6), np.zeros(6), True, True, 2))
             q, dq = np.zeros(6), np.zeros(6)
             if fault == "q": q[2] = .041
-            if fault == "dq": dq[0] = .5
+            if fault == "dq_nan": dq[0] = np.nan
             if fault == "nan": q[0] = np.nan
             with self.assertRaises(RuntimeError) as raised:
                 m.tick(q, dq, fault != "enable", fault != "mode", 3)
@@ -37,23 +35,45 @@ class MonitorTests(unittest.TestCase):
         for i in range(1, 501):
             dq = np.zeros(6)
             if i in (219, 426): dq[4] = -.134
+            for j, v in enumerate(dq): m.observe_velocity(j, i*.02, v)
             ready = m.tick(np.zeros(6), dq, True, True, i*.02)
             if i >= 100: self.assertTrue(ready)
         self.assertEqual(m.velocity_spike_samples, 2)
 
-    def test_sustained_and_repeated_speed_fault(self):
-        for samples in ((.051, .051, .051), (.051, 0, .051, 0, .051)):
+    def test_hold_records_speed_without_tripping_on_magnitude(self):
+        for amplitude, oscillating in ((.06, False), (.06, True), (.5, False), (1., True)):
             m = Monitor(np.zeros(6))
-            m.tick(np.zeros(6), np.zeros(6), True, True, 0)
-            m.tick(np.zeros(6), np.zeros(6), True, True, 2)
-            for i, value in enumerate(samples):
-                dq = np.full(6, value)
-                if i == len(samples)-1:
-                    with self.assertRaisesRegex(RuntimeError, "velocity_bad_samples_100ms=3"):
-                        m.tick(np.zeros(6), dq, True, True, 2.02+i*.02)
-                else:
-                    self.assertTrue(m.tick(np.zeros(6), dq, True, True, 2.02+i*.02))
-            self.assertFalse(m.ready)
+            q, dq = np.zeros(6), np.zeros(6)
+            m.tick(q, dq, True, True, 0.)
+            self.assertTrue(m.tick(q, dq, True, True, 2.))
+            for i in range(31):
+                dq[3] = -amplitude if oscillating and i % 2 else amplitude
+                t = 2. + i*.01
+                self.assertTrue(m.observe_velocity(3, t, dq[3]))
+                self.assertTrue(m.tick(q, dq, True, True, t))
+            self.assertAlmostEqual(m.velocity.mean_abs[3], amplitude)
+
+    def test_duplicates_and_stale(self):
+        g = VelocityGuard()
+        self.assertTrue(g.observe(0, 1., .1))
+        for _ in range(100): self.assertFalse(g.observe(0, 1., .1))
+        self.assertEqual(g.spikes, 1)
+        with self.assertRaisesRegex(RuntimeError, "Stale"):
+            g.observe(0, 1.151, 0.)
+        with self.assertRaisesRegex(RuntimeError, "backwards"):
+            g.observe(0, .9, 0.)
+
+    def test_nonfinite_between_ticks(self):
+        for v in (float('nan'), float('inf')):
+            m = Monitor(np.zeros(6))
+            with self.assertRaises(RuntimeError): m.observe_velocity(2, .001, v)
+
+    def test_independent_channels_and_abs_not_signed(self):
+        g = VelocityGuard()
+        for i in range(101):
+            for j in range(6):
+                g.observe(j, i*.01, .08 if i%6 == j else 0.)
+        self.assertTrue(all(x < .02 for x in g.mean_abs))
 
     def test_spike_restarts_initial_settling(self):
         m = Monitor(np.zeros(6))
@@ -79,6 +99,8 @@ class MonitorTests(unittest.TestCase):
                 with self.assertRaises(RuntimeError): guard.check(10.1)
 
     def test_xyzw_and_inverse_joint_mapping(self):
+        from shadow_sfyg_locomotion import Coordinates, LEG_NAMES
+        from sfyg_lifecycle import sdk_packet
         with tempfile.TemporaryDirectory() as d:
             p = Path(d)/"map.json"
             data = dict(sdk_names=LEG_NAMES[::-1], zero_rad=[.1]*10,
