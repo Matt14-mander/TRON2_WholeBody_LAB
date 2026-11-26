@@ -36,28 +36,6 @@ from torch.distributions import Normal
 from torch.nn.modules import rnn
 
 
-class ScaledTanh(nn.Module):
-    """Parameter-free action bound that remains part of JIT/ONNX exports."""
-
-    def __init__(self, scale):
-        super().__init__()
-        scale = float(scale)
-        if scale <= 0.0:
-            raise ValueError("squash_action_scale must be positive")
-        # Persist the bound in checkpoints. This prevents a v3 checkpoint from
-        # being silently reconstructed as an unbounded legacy actor.
-        self.register_buffer("scale", torch.tensor(scale))
-        self._scale_value = scale
-
-    def forward(self, inputs):
-        # Division preserves unit slope around zero, so enabling the bound does
-        # not amplify the actor's initialization or small control corrections.
-        return self.scale * torch.tanh(inputs / self.scale)
-
-    def extra_repr(self):
-        return f"scale={self._scale_value}"
-
-
 class ActorCritic(nn.Module):
     is_recurrent = False
     is_sequence = False
@@ -73,9 +51,6 @@ class ActorCritic(nn.Module):
         activation="elu",
         orthogonal_init=False,
         init_noise_std=1.0,
-        squash_action=False,
-        squash_action_scale=1.0,
-        bounded_distribution=False,
         **kwargs,
     ):
         if kwargs:
@@ -88,9 +63,6 @@ class ActorCritic(nn.Module):
         self.orthogonal_init = orthogonal_init
         self.num_actor_obs = num_actor_obs
         self.num_critic_obs = num_critic_obs
-        self.bounded_distribution = bounded_distribution
-        if bounded_distribution and squash_action:
-            raise ValueError("Choose bounded_distribution or legacy squash_action, not both")
 
         activation = get_activation(activation)
 
@@ -115,12 +87,6 @@ class ActorCritic(nn.Module):
                     torch.nn.init.constant_(actor_layers[-1].bias, 0.0)
                 actor_layers.append(activation)
                 # actor_layers.append(torch.nn.LayerNorm(actor_hidden_dims[l + 1]))
-        if squash_action:
-            actor_layers.append(ScaledTanh(squash_action_scale))
-        if bounded_distribution:
-            # Bound latent means as well: prevents a drift to an effectively
-            # irreversible tanh saturation. The exported actor includes tanh.
-            actor_layers.extend((ScaledTanh(3.), nn.Tanh()))
         self.actor = nn.Sequential(*actor_layers)
 
         # Value function
@@ -148,11 +114,8 @@ class ActorCritic(nn.Module):
         print(f"Critic MLP: {self.critic}")
 
         # Action noise
-        if init_noise_std <= 0.0:
-            raise ValueError("init_noise_std must be positive")
-        self.logstd = nn.Parameter(
-            torch.log(init_noise_std * torch.ones(num_actions))
-        )
+        # self.std = nn.Parameter(init_noise_std * torch.ones(num_actions))
+        self.logstd = nn.Parameter(torch.zeros(num_actions))
         self.distribution = None
         # disable args validation for speedup
         Normal.set_default_validate_args = False
@@ -187,30 +150,17 @@ class ActorCritic(nn.Module):
 
     @property
     def entropy(self):
-        if self.bounded_distribution:
-            z = self.distribution.rsample()
-            log_jac = 2 * (np.log(2.) - z - torch.nn.functional.softplus(-2*z))
-            return (self.distribution.entropy() + log_jac).sum(-1)
         return self.distribution.entropy().sum(dim=-1)
 
     def update_distribution(self, observations):
-        # action_mean/std intentionally remain LATENT Normal parameters: PPO's
-        # existing analytic KL is exact under a common invertible tanh transform.
-        mean = self.actor[:-1](observations) if self.bounded_distribution else self.actor(observations)
-        logstd = self.logstd.clamp(np.log(.02), np.log(.2)) if self.bounded_distribution else self.logstd
-        self.distribution = Normal(mean, mean * 0.0 + torch.exp(logstd))
+        mean = self.actor(observations)
+        self.distribution = Normal(mean, mean * 0.0 + torch.exp(self.logstd))
 
     def act(self, observations, **kwargs):
         self.update_distribution(observations)
-        sample = self.distribution.sample()
-        return sample.tanh() if self.bounded_distribution else sample
+        return self.distribution.sample()
 
     def get_actions_log_prob(self, actions):
-        if self.bounded_distribution:
-            a = actions.clamp(-1 + 1e-6, 1 - 1e-6)
-            z = torch.atanh(a)
-            log_jac = 2 * (np.log(2.) - z - torch.nn.functional.softplus(-2*z))
-            return (self.distribution.log_prob(z) - log_jac).sum(-1)
         return self.distribution.log_prob(actions).sum(dim=-1)
 
     def act_inference(self, observations):

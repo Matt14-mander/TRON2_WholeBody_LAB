@@ -64,11 +64,7 @@ def joint_powers_l1(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg = SceneEnt
 
     # extract the used quantities (to enable type-hinting)
     asset: Articulation = env.scene[asset_cfg.name]
-    joint_power = torch.mul(
-        asset.data.applied_torque[:, asset_cfg.joint_ids],
-        asset.data.joint_vel[:, asset_cfg.joint_ids],
-    )
-    return torch.sum(torch.abs(joint_power), dim=1)
+    return torch.sum(torch.abs(torch.mul(asset.data.applied_torque, asset.data.joint_vel)), dim=1)
 
 
 def joint_deviation_from_default_l2(
@@ -325,9 +321,7 @@ def stand_still_for_joints(
     env: ManagerBasedRLEnv, command_name: str, asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")
 ) -> torch.Tensor:
     asset = env.scene[asset_cfg.name]
-    dof_error = torch.sum(torch.abs(
-        asset.data.joint_pos[:, asset_cfg.joint_ids] - asset.data.default_joint_pos[:, asset_cfg.joint_ids]
-    ), dim=1)
+    dof_error = torch.sum(torch.abs(asset.data.joint_pos - asset.data.default_joint_pos), dim=1)
 
     cmd = env.command_manager.get_command(command_name)
     mask = (torch.norm(cmd[:, :2], dim=1) < 0.05) & (torch.abs(cmd[:, 2]) < 0.05)
