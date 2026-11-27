@@ -70,6 +70,20 @@ completion artifacts between processes (Kit can terminate before normal Python e
 
 ## Server
 
+Set `PROFILE=longitudinal` on the shell launcher for the forward/backward
+experiment. The default `omni` selects the seven-command planar experiment.
+Use a fresh RUN for each launch. The longitudinal Isaac probe tests zero and
+±0.2 m/s with all eight arm patterns, 3 seeds × 4 environments. Each moving
+case ramps its command back to zero and checks actual terminal velocity.
+Training samples signed base-frame Fx uniformly in ±8 N with an additional
+20% probability of zero, projects the executed base action onto vx, and keeps
+all six arm targets active. Each full episode includes force release and a
+stationary reference while the teacher still controls vx and the arm.
+The launcher automatically evaluates the final longitudinal checkpoint on
+0, ±4 and ±8 N. Read `eval/evaluation.json` for signed plateau velocity,
+force tracking RMSE, final vx and command RMS, and the release gate per case.
+The report is bound to the experiment profile and frozen checkpoint.
+
 ```bash
 cd ~/workspace/isaaclab_tron2/TRON2_WholeBody_LAB
 conda activate limx

@@ -103,7 +103,7 @@ class ActiveAction(TeacherAction):
         self.arm_target[ids]=self.nominal[ids,:6]
         self.last_arm_target[ids]=self.arm_target[ids]
         n=self.arm_target[ids].shape[0]
-        self.wrench[ids]=(torch.rand(n,3,device=self.device)*2-1)*self.command.new_tensor([8.,4.,1.])
+        self.wrench[ids]=(torch.rand(n,3,device=self.device)*2-1)*self.command.new_tensor(self.active.force_bounds)
         zero=torch.rand(n,device=self.device)<.2
         self.wrench[ids]=torch.where(zero[:,None],0.,self.wrench[ids])
         self.zero_torque[ids]=0

@@ -14,7 +14,7 @@ from sfyg_teacher_core import fingerprint
 from run_sfyg_teacher import termination
 
 def run(args):
-    settings = ActiveSettings(amplitude=args.amplitude).validate()
+    settings = ActiveSettings(amplitude=args.amplitude,profile=args.profile).validate()
     cfg, low = load_bundle(args.bundle_dir)
     if cfg['phase'] != 'robust' or cfg['policy_sha256'] != ROBUST_POLICY_SHA: raise ValueError('Use the official robust_5000 export')
     before = fingerprint(low)
@@ -24,7 +24,7 @@ def run(args):
     nominal = torch.tensor(bridge.defaults[10:16], dtype=torch.float32)
     limits = torch.tensor(bridge.model.jnt_range[bridge.joints[10:16]], dtype=torch.float32)
     with torch.inference_mode(), (args.output_dir/'steps.jsonl').open('w') as stream:
-        for command in PROBE_COMMANDS:
+        for command in settings.probe_commands:
             for joint in (-2,0,1,2,3,4,5,-1):
                 bridge.reset()
                 target=nominal.clone()
@@ -64,4 +64,5 @@ if __name__=='__main__':
     p.add_argument('--bundle_dir',type=Path,required=True)
     p.add_argument('--output_dir',type=Path,required=True)
     p.add_argument('--amplitude',type=float,default=.15)
+    p.add_argument('--profile',choices=['omni','longitudinal'],default='omni')
     run(p.parse_args())

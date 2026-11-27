@@ -7,8 +7,40 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path[:0]=[str(ROOT/'scripts/rsl_rl'),str(ROOT/'scripts/mujoco')]
 from sfyg_active_arm_core import ActiveSettings,execute,probe_action,summarize,validate_probe,PROBE_COMMANDS
 from sfyg_teacher_core import History
+from sfyg_active_arm_core import longitudinal_tracking
 
 class ActiveArmTests(unittest.TestCase):
+    def test_signed_progress_and_release_measurements(self):
+        rows=[dict(time_s=7.,velocity=[-.15,0,0],command=[-.18,0,0]),
+              dict(time_s=19.,velocity=[0.,0,0],command=[.01,0,0])]
+        result=longitudinal_tracking(rows,-8.)
+        self.assertTrue(result['force_progress'])
+        self.assertEqual(result['plateau_vx'],-.15)
+        self.assertEqual(result['tail_vx_rms'],0.)
+        self.assertEqual(result['tail_cmd_vx_rms'],.01)
+        self.assertFalse(longitudinal_tracking(rows,8.)['force_progress'])
+        self.assertFalse(longitudinal_tracking([],0.)['force_progress'])
+
+    def test_longitudinal_cases_execution_and_profile_gate(self):
+        s=ActiveSettings(profile='longitudinal').validate()
+        self.assertEqual(s.probe_commands, ([0,0,0],[.2,0,0],[-.2,0,0]))
+        self.assertEqual(s.force_bounds, [8,0,0])
+        self.assertEqual(sorted(w[0] for w in s.evaluation_wrenches), [-8,-4,0,4,8])
+        self.assertTrue(all(w[1:]==[0,0] for w in s.evaluation_wrenches))
+        raw=torch.ones(2,9); raw[0]*=-1
+        q=torch.zeros(2,6)
+        cmd,arm=execute(raw,q,q,torch.tensor([[-1.,1.]]*6),s)
+        torch.testing.assert_close(cmd,torch.tensor([[-.3,0,0],[.3,0,0]]))
+        torch.testing.assert_close(arm,raw[:,3:]*.008)
+        c={'settings':{'profile':'longitudinal'}}
+        report=dict(contract=c,simulator='isaac',mode='probe',passed=True,frozen_weights_verified=True,
+                    reports=[dict(case=v,joint=j,passed=True,completed=True)
+                             for v in s.probe_commands for j in range(-2,6)])
+        validate_probe(report,c)
+        with self.assertRaises(ValueError): validate_probe(report,{'settings':{'profile':'omni'}})
+        report['reports'].pop()
+        with self.assertRaises(ValueError): validate_probe(report,c)
+
     def test_training_gate_rejects_wrong_sim_missing_cases_and_failure(self):
         from copy import deepcopy
         report=dict(contract={'test':1},simulator='isaac',mode='probe',passed=True,frozen_weights_verified=True,

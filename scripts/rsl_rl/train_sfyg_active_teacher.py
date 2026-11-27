@@ -17,7 +17,8 @@ def write(path,value):
 
 def main(args,app):
     import torch
-    from sfyg_active_arm_core import ActiveSettings,contract,probe_action,summarize,PROBE_COMMANDS,ROBUST_CHECKPOINT_SHA,validate_probe
+    from sfyg_active_arm_core import ActiveSettings,contract,probe_action,summarize,ROBUST_CHECKPOINT_SHA,validate_probe
+    from sfyg_active_arm_core import longitudinal_tracking
     from sfyg_active_arm_env import ActiveEnvCfg,ActiveEnv,controller
     from sfyg_teacher_core import fingerprint,runner_config,initialize_teacher,export_teacher
     from bipedal_locomotion.controllers.paint_payload import create_payload_asset
@@ -28,7 +29,7 @@ def main(args,app):
     if min(args.num_envs,args.max_iterations,args.episodes,args.save_interval)<1: raise ValueError('Positive counts required')
     if args.mode=='smoke' and (args.num_envs>16 or args.max_iterations>2):
         raise ValueError('Smoke limited to <=16 envs and <=2 updates; never a training acceptance')
-    s=ActiveSettings(amplitude=args.amplitude).validate()
+    s=ActiveSettings(amplitude=args.amplitude,profile=args.profile).validate()
     source_core=verify_source(ROOT)
     out=Path(args.output_dir).resolve(); out.mkdir(parents=True,exist_ok=False)
     torch.manual_seed(args.seed)
@@ -46,7 +47,7 @@ def main(args,app):
         before=fingerprint(term.low)
         c=contract(term.low_sha,s)
         c['low_hash_kind']='checkpoint_sha256'
-        c['environment_settings']=dict(payload_mass=.5,force_bounds=[8.,4.,1.],delay_steps=2)
+        c['environment_settings']=dict(payload_mass=.5,force_bounds=s.force_bounds,delay_steps=2)
         c['reward']='8*negative_xy_squared_error + 2*negative_yaw_squared_error; see source snapshot'
         c['implementation_sha256']={name:hashlib.sha256((Path(__file__).parent/name).read_bytes()).hexdigest()
             for name in ('sfyg_active_arm_core.py','sfyg_active_arm_env.py','sfyg_teacher_core.py','sfyg_teacher_env.py')}
@@ -119,10 +120,9 @@ def main(args,app):
                 if saved.get('sfyg_active_contract')!=c or saved.get('development_only'): raise ValueError('Active teacher contract mismatch/development checkpoint')
                 actor=ActorCritic(147,177,9,actor_hidden_dims=[128]*3,critic_hidden_dims=[128]*3,activation='elu').to(env.device)
                 actor.load_state_dict(saved['model_state_dict']); actor.eval()
-            cases=([(cmd,j) for cmd in PROBE_COMMANDS
+            cases=([(cmd,j) for cmd in s.probe_commands
                     for j in (-2,0,1,2,3,4,5,-1)] if actor is None else
-                   [(w,-3) for w in ([0.,0.,0.],[4.,0.,0.],[-4.,0.,0.],[8.,0.,0.],
-                                     [0.,4.,0.],[0.,-4.,0.],[0.,0.,1.],[0.,0.,-1.])])
+                   [(w,-3) for w in s.evaluation_wrenches])
             reports=[]
             with torch.inference_mode(),(out/'steps.jsonl').open('w') as stream:
                 for vector,joint in cases:
@@ -156,6 +156,9 @@ def main(args,app):
                                 result['force_tracking_rmse']=[sum((r['velocity'][a]-r['reference'][a])**2 for r in plateau)/max(1,len(plateau)) for a in range(3)]
                                 result['force_tracking_rmse']=[v**.5 for v in result['force_tracking_rmse']]
                                 result['passed']=result['passed'] and all(v<b for v,b in zip(result['force_tracking_rmse'],[.075,.075,.15]))
+                                if s.profile == 'longitudinal':
+                                    result.update(longitudinal_tracking(data, vector[0]))
+                                    result['passed'] = result['passed'] and result['force_progress']
                             reports.append(result); print('[ACTIVE]',result,flush=True)
             report=dict(contract=c,simulator='isaac',mode=args.mode,reports=reports,
                         passed=all(r['passed'] for r in reports),frozen_weights_verified=fingerprint(term.low)==before,
@@ -173,6 +176,7 @@ if __name__=='__main__':
     from isaaclab.app import AppLauncher
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--mode',choices=['probe','train','eval','smoke'],default='probe')
+    p.add_argument('--profile',choices=['omni','longitudinal'],default='omni')
     p.add_argument('--low_checkpoint',required=True)
     p.add_argument('--teacher_checkpoint')
     p.add_argument('--probe_report')

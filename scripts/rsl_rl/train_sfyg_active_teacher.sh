@@ -7,8 +7,9 @@ DEVICE=${DEVICE:-cuda:0}
 NUM_ENVS=${NUM_ENVS:-512}
 ITERATIONS=${ITERATIONS:-5000}
 AMP=${AMP:-0.15}
+PROFILE=${PROFILE:-omni}
 mkdir -p "$RUN"
-COMMON=(--low_checkpoint "$LOW" --amplitude "$AMP" --seed 42 --headless --device "$DEVICE" --kit_args=--/renderer/multiGpu/enabled=false)
+COMMON=(--profile "$PROFILE" --low_checkpoint "$LOW" --amplitude "$AMP" --seed 42 --headless --device "$DEVICE" --kit_args=--/renderer/multiGpu/enabled=false)
 python -u scripts/rsl_rl/train_sfyg_active_teacher.py --mode probe "${COMMON[@]}" --num_envs 4 --episodes 3 --output_dir "$RUN/probe"
 python - "$RUN/probe" <<'PY'
 import json,sys
@@ -29,3 +30,12 @@ import json,sys
 from pathlib import Path
 assert json.loads((Path(sys.argv[1])/'completion.json').read_text())['completed']
 PY
+if [[ "$PROFILE" == longitudinal ]]; then
+    python -u scripts/rsl_rl/train_sfyg_active_teacher.py --mode eval "${COMMON[@]}" --num_envs 4 --episodes 3 --teacher_checkpoint "$RUN/train/model_${ITERATIONS}.pt" --output_dir "$RUN/eval"
+    python - "$RUN/eval/evaluation.json" <<'PY'
+import json, sys
+from pathlib import Path
+report = json.loads(Path(sys.argv[1]).read_text())
+assert report['passed'] and report['frozen_weights_verified'], 'Teacher evaluation failed; inspect eval/evaluation.json'
+PY
+fi

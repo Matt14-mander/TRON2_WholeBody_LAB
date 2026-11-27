@@ -14,9 +14,27 @@ class ActiveSettings:
     frequency: float = .2
     dt: float = .02
     horizon: float = 20.
+    profile: str = 'omni'
+
+    @property
+    def probe_commands(self):
+        return PROBE_COMMANDS[:3] if self.profile == 'longitudinal' else PROBE_COMMANDS
+
+    @property
+    def force_bounds(self):
+        return [8.,0.,0.] if self.profile == 'longitudinal' else [8.,4.,1.]
+
+    @property
+    def evaluation_wrenches(self):
+        if self.profile == 'longitudinal':
+            return [[fx,0.,0.] for fx in (0.,4.,-4.,8.,-8.)]
+        return [[0.,0.,0.],[4.,0.,0.],[-4.,0.,0.],[8.,0.,0.],
+                [0.,4.,0.],[0.,-4.,0.],[0.,0.,1.],[0.,0.,-1.]]
 
     def validate(self):
-        if not all(math.isfinite(x) for x in asdict(self).values()):
+        if self.profile not in ('omni','longitudinal'):
+            raise ValueError('Unknown active teacher profile')
+        if not all(math.isfinite(x) for k,x in asdict(self).items() if k != 'profile'):
             raise ValueError('Nonfinite active settings')
         if not (0 < self.amplitude <= .3 and 0 < self.rate <= .8 and
                 0 < self.frequency <= .5 and self.dt == .02 and self.horizon == 20.):
@@ -28,7 +46,7 @@ def execute(raw, previous_target, nominal, limits, settings):
     """raw: physical base velocity3 + arm offset6 radians; slew before PD queue."""
     if raw.shape[-1] != 9 or not torch.isfinite(raw).all():
         raise ValueError('Finite raw action9 required')
-    bounds = raw.new_tensor([.3, .15, .4])
+    bounds = raw.new_tensor([.3,0.,0.] if settings.profile == 'longitudinal' else [.3,.15,.4])
     command = torch.maximum(torch.minimum(raw[..., :3], bounds), -bounds)
     desired = nominal + raw[..., 3:].clamp(-settings.amplitude, settings.amplitude)
     desired = torch.maximum(torch.minimum(desired, limits[..., 1]-.01), limits[..., 0]+.01)
@@ -57,7 +75,7 @@ def summarize(rows, moving):
     c = torch.tensor([r['command'] for r in rows])
     mask = torch.tensor([5 <= r['time_s'] < 15 for r in rows])
     complete = len(rows) == 1000 and not any(r['failed'] for r in rows)
-    rmse = ((x[mask]-c[mask]).square().mean(0).sqrt()).tolist() if mask.any() else [float('inf')]*3
+    rmse = ((x[mask]-c[mask]).square().mean(0).sqrt()).tolist() if mask.any() else [None]*3
     peak = max(r['tilt_deg'] for r in rows)
     tracking = max(r['arm_tracking_error'] for r in rows)
     excursion = max(r['arm_excursion'] for r in rows)
@@ -72,17 +90,30 @@ def summarize(rows, moving):
                 max_arm_tracking_error_rad=tracking, max_arm_excursion_rad=excursion)
 
 
+def longitudinal_tracking(rows, fx):
+    plateau = [r['velocity'][0] for r in rows if 5 <= r['time_s'] < 13]
+    tail = [r for r in rows if r['time_s'] >= 18]
+    target = fx / 40.
+    mean = sum(plateau)/len(plateau) if plateau else None
+    return dict(target_vx=target, plateau_vx=mean,
+                force_progress=mean is not None and (target == 0 or mean/target > .5),
+                tail_vx_rms=math.sqrt(sum(r['velocity'][0]**2 for r in tail)/len(tail)) if tail else None,
+                tail_cmd_vx_rms=math.sqrt(sum(r['command'][0]**2 for r in tail)/len(tail)) if tail else None)
+
+
 def contract(low_sha, settings):
     return dict(schema='sfyg_active_arm_v1', low_policy_sha256=low_sha, settings=asdict(settings),
         actor_width=147, critic_width=177, action_width=9, frozen_low=True,
         history='8x18 oldest first: q-nominal,dq,last executed target-nominal; zero reset',
         action='physical vx/vy/wz + six nominal-relative joint targets, bounded and slew-limited',
+        executed_base_axes=['vx'] if settings.profile == 'longitudinal' else ['vx','vy','wz'],
         privilege='payload COM externally applied Fx,Fy,Mz in current base axes / [40,40,10]',
         scope='bounded active-arm PAINT baseline; not exact paper reproduction or hardware acceptance')
 
 
 def validate_probe(report, expected_contract):
-    required={(tuple(c),j) for c in PROBE_COMMANDS for j in (-2,0,1,2,3,4,5,-1)}
+    settings = ActiveSettings(**expected_contract.get('settings', {})).validate()
+    required={(tuple(c),j) for c in settings.probe_commands for j in (-2,0,1,2,3,4,5,-1)}
     rows=report.get('reports',[])
     seen={(tuple(r.get('case',[])),r.get('joint')) for r in rows}
     if (report.get('contract')!=expected_contract or report.get('simulator')!='isaac'
