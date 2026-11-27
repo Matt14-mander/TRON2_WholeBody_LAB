@@ -1,0 +1,60 @@
+--- a/scripts/rsl_rl/train_sfyg_reset.py
++++ b/scripts/rsl_rl/train_sfyg_reset.py
+@@ -34,6 +34,7 @@
+     p.add_argument("--probe_steps", type=int, default=300, help="Robust physics diagnostic, not learning/acceptance")
+     p.add_argument("--command", type=float, nargs=3, default=(.25, 0., 0.), help="Evaluation vx/vy/wz")
+     p.add_argument("--episodes", type=int, default=1)
++    p.add_argument("--yaw_case", required=True, choices=("A","B","direct_neg","direct_pos","handoff","side_pos"))
+     p.add_argument("--video", action="store_true", help="Evaluation preview.mp4")
+     return p
+ 
+@@ -120,6 +121,14 @@
+             cfg.events.reset_robot_base.params[field] = {
+                 name: (0., 0.) for name in cfg.events.reset_robot_base.params[field]}
+         cfg.events.reset_robot_joints.params.update(position_range=(0., 0.), velocity_range=(0., 0.))
++    if args.phase != "robust" or (args.yaw_case in ("A","B")) != (args.mode == "train"):
++        raise ValueError("Invalid yaw experiment phase or mode")
++    if args.mode == "train" and hashlib.sha256(Path(args.checkpoint_path).read_bytes()).hexdigest() != "09874b232d6f0b5834724129b24b4a307b84d9395aa408b6440b702ac9266114":
++        raise ValueError("Expected original robust_5000 checkpoint")
++    if args.yaw_case != "A":
++        from yaw_commands import command_class
++        term = cfg.commands.base_velocity
++        term.class_type = command_class(term.class_type, args.yaw_case, args.seed)
+     agent = load_cfg_from_registry(task, "rsl_rl_cfg_entry_point")
+     agent.seed, agent.device = args.seed, args.device
+     agent.max_iterations, agent.save_interval = args.max_iterations, args.save_interval
+@@ -211,6 +220,7 @@
+                 "exts/bipedal_locomotion/bipedal_locomotion/tasks/locomotion/robots/limx_sfyg_robust_env_cfg.py"]
+             if args.mode == "probe":
+                 source_names.append("scripts/rsl_rl/probe_sfyg_robust.py")
++        source_names.extend(["scripts/rsl_rl/yaw_commands.py","scripts/rsl_rl/paired_lr.py"])
+         manifest["adapter_sha256"] = {}
+         for name in source_names:
+             target = output / "sources" / name
+@@ -238,6 +248,15 @@
+         if args.checkpoint_path:
+             checkpoint = torch.load(args.checkpoint_path, map_location=args.device, weights_only=False)
+             load_weights(runner.alg, checkpoint, args.phase, evaluation=args.mode == "eval")
++            if args.mode == "train":
++                parent = checkpoint["sfyg_reset_contract"]
++                if manifest["agent"]["algorithm"] != parent["agent"]["algorithm"]:
++                    raise ValueError("PPO configuration differs from original robust training")
++                if manifest["environment"]["rewards"] != parent["environment"]["rewards"]:
++                    raise ValueError("Reward configuration differs from original robust training")
++                for key in ("mass_range","friction_scale_range","max_force_n","nominal_fraction"):
++                    if robustness[key] != parent["robustness"][key]:
++                        raise ValueError(f"Robust physics differs: {key}")
+             args.checkpoint_phase = checkpoint["sfyg_reset_contract"]["phase"]
+             manifest["checkpoint_phase"] = args.checkpoint_phase
+             if args.mode == "eval" and args.phase == "carry" and checkpoint["sfyg_reset_contract"]["arguments"]["payload_mass"] != args.payload_mass:
+@@ -248,7 +267,9 @@
+               f"shapes={manifest['observation_shapes']} LR={runner.alg.learning_rate} "
+               f"early_stop={runner.alg.early_stop}", flush=True)
+         if args.mode == "train":
+-            runner.learn(num_learning_iterations=args.max_iterations, init_at_random_ep_len=True)
++            from paired_lr import paired_rates
++            with paired_rates(runner.alg, args.yaw_case, output):
++                runner.learn(num_learning_iterations=args.max_iterations, init_at_random_ep_len=True)
+         else:
+             evaluate(env, runner, args, output, app)
+     finally:
