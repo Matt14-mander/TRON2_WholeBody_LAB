@@ -10,6 +10,42 @@ from sfyg_teacher_core import History
 from sfyg_active_arm_core import longitudinal_tracking
 
 class ActiveArmTests(unittest.TestCase):
+    def test_start_reward_eligibility_reset_and_release(self):
+        from sfyg_active_start import StartDetector
+        d=StartDetector(5,'cpu')
+        fx=torch.tensor([4.,6.,-6.,2.,0.])
+        vx=torch.zeros_like(fx)
+        eligible=torch.ones_like(fx,dtype=torch.bool)
+        for _ in range(9): d.update(fx,vx,eligible)
+        self.assertFalse(d.assisting.any())
+        d.update(fx,vx,eligible)
+        self.assertEqual(d.assisting.tolist(),[True,True,False,False,False])
+        torch.testing.assert_close(d.penalty(torch.zeros_like(fx),fx/40),
+                                   torch.tensor([-1.,-1.5625,0.,0.,0.]))
+        self.assertFalse(d.penalty(torch.full_like(fx,.2),fx/40).any())
+        vx[1]=.12
+        for _ in range(20): d.update(fx,vx,eligible)
+        self.assertEqual(d.assisting.tolist(),[True,False,False,False,False])
+        d.reset(torch.tensor([0]))
+        self.assertEqual(d.force_ticks.tolist()[:2],[0,30])
+        self.assertTrue(d.started[1])
+        for _ in range(20): d.update(fx,torch.zeros_like(vx),eligible)
+        self.assertFalse(d.assisting[1])
+        d.update(fx,vx,~eligible)
+        self.assertFalse(d.assisting.any())
+        self.assertFalse(d.started.any())
+
+    def test_signed_start_latency_and_restart_metrics(self):
+        from sfyg_active_start import start_metrics
+        rows=[dict(time_s=i*.02,velocity=[-.12 if 180<=i<250 or 300<=i<650 else 0.,0.,0.])
+              for i in range(1000)]
+        scored=start_metrics(rows,-6)
+        self.assertTrue(scored['start_confirmed'])
+        self.assertTrue(.6<scored['start_latency_s']<1.)
+        self.assertEqual(scored['stops_before_release'],1)
+        self.assertFalse(start_metrics(rows,6)['start_confirmed'])
+        self.assertIsNone(start_metrics(rows,0)['start_confirmed'])
+
     def test_signed_progress_and_release_measurements(self):
         rows=[dict(time_s=7.,velocity=[-.15,0,0],command=[-.18,0,0]),
               dict(time_s=19.,velocity=[0.,0,0],command=[.01,0,0])]

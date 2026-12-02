@@ -113,3 +113,18 @@ python -u scripts/rsl_rl/train_sfyg_active_teacher.py --mode eval \
   --num_envs 4 --episodes 3 --headless --device cuda:0 \
   --output_dir "$RUN/eval_$(date +%Y%m%d_%H%M%S)"
 ```
+
+## 主动臂前后向 teacher 起步微调
+
+从已有 longitudinal 主动臂 teacher 的 actor、critic 和探索噪声权重派生两组，各自新建优化器。两组使用相同前后向力采样、固定学习率 1e-4、随机种子、冻结底层与六关节主动目标接口。复用父训练目录的合格主动臂 probe。原版和 A/B 最终 checkpoint 均在相同评估种子下测试。
+
+A 使用原奖励。B 在向前施力至少 4 N 持续 10 个控制步、滤波后 |vx| 小于 0.03 m/s 时激活。起步目标取 max(Fx/40, 0.12) m/s。执行指令低于目标时扣除 0.25 倍的归一化不足量平方，归一化尺度为 0.12 m/s。连续 10 步滤波 vx 达到 0.05 m/s 后，本次施力的起步辅助结束；撤力阶段立即结束辅助。0.12 m/s 是基于实机前向 0.11 m/s 起步观测选择的试验值。它只用于训练奖励。后退与弱力使用原奖励。部署的 actor 输入和动作后处理与父策略一致。
+
+在仓库根目录启动，例如：
+
+```bash
+RUN="logs/rsl_rl/active_start_ab_$(date +%Y%m%d_%H%M%S)" DEVICE=cuda:1 \
+  bash scripts/rsl_rl/train_sfyg_active_start_ab.sh
+```
+
+可用 PARENT_RUN 指定已有主动臂 longitudinal 训练根目录（内含 train/model_5000.pt 与 probe/evaluation.json）。默认每组微调 1000 轮，512 个环境。comparison.txt 按外力报告通过率的分子与样本数、起步成功数、从开始施力到确认起步的延迟、再停次数、恒力末两秒速度、撤力尾段指标及臂关节运动与跟踪误差；0 N 单列持续误动次数。再停以连续 0.2 秒方向速度低于 0.03 m/s 计数。评估使用 0、±2、±4、±6、±8 N。

@@ -19,6 +19,7 @@ def main(args,app):
     import torch
     from sfyg_active_arm_core import ActiveSettings,contract,probe_action,summarize,ROBUST_CHECKPOINT_SHA,validate_probe
     from sfyg_active_arm_core import longitudinal_tracking
+    from sfyg_active_start import configure_training_reward, start_metrics, EVAL_FX, START_CONFIG
     from sfyg_active_arm_env import ActiveEnvCfg,ActiveEnv,controller
     from sfyg_teacher_core import fingerprint,runner_config,initialize_teacher,export_teacher
     from bipedal_locomotion.controllers.paint_payload import create_payload_asset
@@ -30,10 +31,18 @@ def main(args,app):
     if args.mode=='smoke' and (args.num_envs>16 or args.max_iterations>2):
         raise ValueError('Smoke limited to <=16 envs and <=2 updates; never a training acceptance')
     s=ActiveSettings(amplitude=args.amplitude,profile=args.profile).validate()
+    if args.start_ab and (s.profile!='longitudinal' or args.mode not in ('train','eval','smoke')):
+        raise ValueError('Start A/B requires longitudinal training or evaluation')
+    if args.start_ab and args.mode=='train' and not args.teacher_checkpoint:
+        raise ValueError('Both fine-tunes require the same parent active teacher checkpoint')
+    if args.teacher_checkpoint and args.mode=='train' and not args.start_ab:
+        raise ValueError('Warm-start training requires --start_ab')
     source_core=verify_source(ROOT)
     out=Path(args.output_dir).resolve(); out.mkdir(parents=True,exist_ok=False)
     torch.manual_seed(args.seed)
     cfg=ActiveEnvCfg(); cfg.active_settings=asdict(s)
+    if args.mode in ('train','smoke') and args.start_ab=='B':
+        configure_training_reward(cfg)
     cfg.scene.num_envs=args.num_envs; cfg.sim.device=args.device; cfg.seed=args.seed
     cfg.actions.transport.low_path=str(Path(args.low_checkpoint).resolve())
     cfg.scene.robot.spawn.usd_path=create_payload_asset(cfg.scene.robot.spawn.usd_path,
@@ -62,7 +71,16 @@ def main(args,app):
             dest=out/'sources'/name; dest.parent.mkdir(exist_ok=True)
             shutil.copy2(Path(__file__).parent/name,dest)
             sources[name]=hashlib.sha256(dest.read_bytes()).hexdigest()
-        write(out/'run.json',dict(arguments=vars(args),contract=c,sources=sources,agent=runner_config(),
+        rcfg=runner_config(); rcfg['save_interval']=args.save_interval
+        experiment=None
+        if args.start_ab:
+            rcfg['algorithm']['schedule']='fixed'
+            dest=out/'sources'/'sfyg_active_start.py'
+            shutil.copy2(Path(__file__).with_name(dest.name),dest)
+            sources[dest.name]=hashlib.sha256(dest.read_bytes()).hexdigest()
+            experiment=dict(group=args.start_ab, start_reward=START_CONFIG if args.start_ab=='B' else None,
+                            checkpoint_sha256=hashlib.sha256(Path(args.teacher_checkpoint).read_bytes()).hexdigest() if args.teacher_checkpoint else None)
+        write(out/'run.json',dict(arguments=vars(args),contract=c,sources=sources,agent=rcfg,experiment=experiment,
                                 environment=cfg.to_dict(),source_core=source_core,low_interface=term.low_cfg))
         if args.mode in ('train','smoke'):
             if args.mode=='train':
@@ -81,10 +99,15 @@ def main(args,app):
                     if fingerprint(term.low)!=before: raise RuntimeError('Frozen low changed')
                     torch.save(dict(model_state_dict=self.alg.actor_critic.state_dict(),
                         optimizer_state_dict=self.alg.optimizer.state_dict(),iter=getattr(self,'updates',0),
-                        sfyg_active_contract=c,development_only=args.mode=='smoke'),path)
-            rcfg=runner_config(); rcfg['save_interval']=args.save_interval
+                        sfyg_active_contract=c,start_experiment=experiment,development_only=args.mode=='smoke'),path)
             runner=Runner(RslRlVecEnvWrapper(env,clip_actions=None),deepcopy(rcfg),log_dir=str(out),device=args.device)
-            initialize_teacher(runner.alg.actor_critic)
+            if args.start_ab and args.teacher_checkpoint:
+                saved=torch.load(args.teacher_checkpoint,map_location=env.device,weights_only=False)
+                if saved.get('sfyg_active_contract')!=c or saved.get('development_only'):
+                    raise ValueError('Fine-tune parent must match the active longitudinal teacher contract')
+                runner.alg.actor_critic.load_state_dict(saved['model_state_dict'],strict=True)
+            else:
+                initialize_teacher(runner.alg.actor_critic)
             low_ids={id(p) for p in term.low.parameters()}
             if any(id(p) in low_ids for group in runner.alg.optimizer.param_groups for p in group['params']):
                 raise RuntimeError('Low-level entered optimizer')
@@ -92,11 +115,19 @@ def main(args,app):
                 # Two PPO rollouts alone end before the 3 s settling period.
                 # Exercise real active targets/history and a partial reset first.
                 with torch.inference_mode():
-                    for _ in range(200):
+                    check_start=args.start_ab=='B'
+                    observed_penalty=False
+                    if check_start:
+                        term.wrench[:]=torch.tensor([8.,0.,0.],device=env.device)
+                    for _ in range(240 if check_start else 200):
                         action=torch.zeros(env.num_envs,9,device=env.device)
-                        action[:,0]=.2; action[:,3:]=.08
+                        action[:,0]=0. if check_start else .2; action[:,3:]=.08
                         obs,_,failed,_,_=env.step(action)
                         if failed.any(): raise RuntimeError('Active smoke rollout failed physically')
+                        if check_start and term.detector.assisting.any():
+                            observed_penalty |= bool((term.detector.penalty(term.command[:,0],term.interval_reference[:,0])<0).any())
+                    if check_start and not observed_penalty:
+                        raise RuntimeError('Expected a forward start shortfall in the active-arm smoke rollout')
                     if not (term.arm_target-term.nominal[:,:6]).abs().max()>.01:
                         raise RuntimeError('Arm target remained masked')
                     if not obs['policy'][:,:144].reshape(-1,8,18)[:,:,12:].abs().max()>.01:
@@ -107,7 +138,8 @@ def main(args,app):
                         torch.testing.assert_close(term.arm_history.data[1],other)
                         if term.arm_history.data[0].any(): raise RuntimeError('Partial reset leaked history')
                     write(out/'interface_audit.json',dict(active_targets=True,target_history=True,
-                          partial_reset=env.num_envs>1,frozen_low=fingerprint(term.low)==before))
+                          partial_reset=env.num_envs>1,frozen_low=fingerprint(term.low)==before,
+                          observed_start_shortfall=observed_penalty if check_start else None))
             runner.learn(args.max_iterations,init_at_random_ep_len=False)
             if not all(torch.isfinite(p).all() for p in runner.alg.actor_critic.parameters()):
                 raise FloatingPointError('Nonfinite trained actor/critic')
@@ -122,7 +154,7 @@ def main(args,app):
                 actor.load_state_dict(saved['model_state_dict']); actor.eval()
             cases=([(cmd,j) for cmd in s.probe_commands
                     for j in (-2,0,1,2,3,4,5,-1)] if actor is None else
-                   [(w,-3) for w in s.evaluation_wrenches])
+                   [(w,-3) for w in ([[fx,0.,0.] for fx in EVAL_FX] if args.start_ab else s.evaluation_wrenches)])
             reports=[]
             with torch.inference_mode(),(out/'steps.jsonl').open('w') as stream:
                 for vector,joint in cases:
@@ -158,6 +190,8 @@ def main(args,app):
                                 result['passed']=result['passed'] and all(v<b for v,b in zip(result['force_tracking_rmse'],[.075,.075,.15]))
                                 if s.profile == 'longitudinal':
                                     result.update(longitudinal_tracking(data, vector[0]))
+                                    if args.start_ab:
+                                        result.update(start_metrics(data,vector[0]))
                                     result['passed'] = result['passed'] and result['force_progress']
                             reports.append(result); print('[ACTIVE]',result,flush=True)
             report=dict(contract=c,simulator='isaac',mode=args.mode,reports=reports,
@@ -179,6 +213,7 @@ if __name__=='__main__':
     p.add_argument('--profile',choices=['omni','longitudinal'],default='omni')
     p.add_argument('--low_checkpoint',required=True)
     p.add_argument('--teacher_checkpoint')
+    p.add_argument('--start_ab', choices=['A','B'],help='Paired active longitudinal teacher fine-tune / extended evaluation')
     p.add_argument('--probe_report')
     p.add_argument('--num_envs',type=int,default=4)
     p.add_argument('--episodes',type=int,default=3)
