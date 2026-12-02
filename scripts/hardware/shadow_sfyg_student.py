@@ -141,7 +141,8 @@ class Shadow:
         raw = p.actor.actor(torch.cat((history, wrench), dim=1))
         commands = process_action(raw, p.time(tick), p.settings)
         return {name: dict(history144=history[i].tolist(), fx_before_gain_n=unscaled[i].item(),
-                           estimated_fx_n=(40*wrench[i, 0]).item(), raw_vx=raw[i, 0].item(),
+                           estimated_fx_n=(40*wrench[i, 0]).item(), estimated_fy_n=(40*wrench[i, 1]).item(),
+                           estimated_mz_nm=(10*wrench[i, 2]).item(), raw_vx=raw[i, 0].item(),
                            cmd_vx=commands[i, 0].item())
                 for i, name in enumerate(("native", "mujoco_cal"))}
 
