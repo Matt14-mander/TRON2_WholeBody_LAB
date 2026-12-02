@@ -19,3 +19,16 @@ python -u scripts/mujoco/run_sfyg_endpoint_pull.py "${ARGS[@]}" --duration 40
 纯 SSH 可以用同一组参数运行 `--headless --sweep`。要复核任意一次鼠标拉力，使用 `--headless --replay /path/to/force.json`。输出目录会打印在终端，包含拉力曲线、两个控制器的逐帧日志及 `summary.json`。
 
 `native_fx` 是原始 S1 估计。校正分支先加六个关节的位置零偏，再将估计 Fx 减去标定零点、乘以 1.5444，得到 `preclip_fx`；其 8 N 上限处理结果记为 `actor_fx`。teacher 直接使用仿真真值，teacher 日志中的估计值来自在同一轨迹上运行的 S1 估计器。`forward_idle_agreement` 对比参考速度 Fx/40 与控制器指令是否超过 0.02 m/s。用 `vx_rmse` 另行衡量实际跟随速度。
+
+## 核对力档与速度死区
+
+在同一环境中，把一次 endpoint pull 生成的 student.jsonl 或 teacher.jsonl 传给诊断脚本。它会按受力方向与每 2 N 分箱，统计实际执行的 vx 指令均值、分位数、归零占比、实测 vx 和双脚离地次数。再绕过高层，将整段指令分别在原拉力和零拉力下从头重放。对照报告中的 max_replay_vx_error 核对本机与源日志的复现误差。
+
+```bash
+python -u scripts/mujoco/diagnose_sfyg_endpoint_speed.py \
+  --steps "$OUT/student.jsonl" \
+  --low "$R/sfyg_robust_5000_gpu1_20261027_131013/exported/model_5000" \
+  --output "${OUT}_speed_student"
+```
+
+附加的直接给速测试每档独立重置，静置 3 秒，恒定前向指令与前向力同时保持 8 秒，再同时撤掉 3 秒。默认扫描 0、4、6、8 N，速度可用 --speeds 指定，力可用 --loads 指定。结果写入输出目录中的 summary.json。
