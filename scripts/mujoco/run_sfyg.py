@@ -13,9 +13,12 @@ import numpy as np
 
 from sfyg_bridge import ROOT, SFYGBridge
 from sfyg_policy import sha256
+from sfyg_yaw_assist import YawStartAssist, yaw_results
 
 
 def command_at(time_s, requested, profile, duration):
+    if profile == "yaw-step":
+        return requested.copy() if 3 <= round(time_s, 8) < 15 else np.zeros_like(requested)
     if profile == "constant":
         return requested.copy()
     # 3 s stand, 3 s acceleration, 3 s deceleration, 3 s final hold.
@@ -34,6 +37,11 @@ def run(args):
         policy = torch.jit.load(stream, map_location="cpu").eval()
     torch.set_num_threads(1)
     requested = np.array(args.command, np.float32)
+    assist_enabled = getattr(args, "yaw_start_assist", False)
+    if args.profile == "yaw-step" and (args.duration != 20 or not np.allclose(requested,[0,0,-.3])):
+        raise ValueError("yaw-step requires --duration 20 --command 0 0 -0.30")
+    if (assist_enabled or args.profile == "yaw-step") and cfg["checkpoint_sha256"] != "09874b232d6f0b5834724129b24b4a307b84d9395aa408b6440b702ac9266114":
+        raise ValueError("Yaw startup diagnostic requires the original robust_5000 bundle")
     if not np.isfinite(requested).all() or np.any(abs(requested) > cfg["command_limits"]):
         raise ValueError("Command exceeds source vx/vy/wz limits +/-1/.5/1.5")
     if not np.isfinite(args.duration) or args.duration <= 0 or (args.profile == "start-stop" and args.duration < 15):
@@ -74,6 +82,12 @@ def run(args):
     rows, trace = [], []
     reason, error = "completed", None
     initial_pos = bridge.data.xpos[bridge.base].copy()
+    def heading():
+        rotation = bridge.data.xmat[bridge.base].reshape(3, 3)
+        return float(np.arctan2(rotation[1, 0], rotation[0, 0]))
+    initial_heading = heading()
+    dt = cfg["physics_dt"] * cfg["decimation"]
+    assist = YawStartAssist(dt) if assist_enabled else None
     contacts_previous = None
     releases = np.zeros(2, int)
     feet = [bridge.model.body(name).id for name in ("ankle_pitch_L_Link", "ankle_pitch_R_Link")]
@@ -87,6 +101,7 @@ def run(args):
             columns = ["time_s", "command_vx", "command_vy", "command_wz", "vx", "vy", "wz", "vz",
                        "x", "y", "height_m", "tilt_deg", "arm_error_rad", "force_x", "force_y",
                        "left_contact", "right_contact", "torque_saturation_fraction", "estimated_vx", "estimated_vy", "estimated_vz"]
+            columns += ["requested_wz", "assist_boost", "heading_rad"]
             csv_writer = csv.DictWriter(stream, fieldnames=columns)
             csv_writer.writeheader()
             while bridge.data.time < args.duration - cfg["physics_dt"] / 2:
@@ -94,7 +109,8 @@ def run(args):
                 if viewer is not None and not viewer.is_running():
                     reason = "viewer_closed"
                     break
-                command = command_at(bridge.data.time, requested, args.profile, args.duration)
+                request = command_at(bridge.data.time, requested, args.profile, args.duration)
+                command = assist.command(request) if assist else request
                 obs, history = bridge.observation()
                 with torch.inference_mode():
                     tensors = (torch.from_numpy(obs[None]), torch.from_numpy(history[None]), torch.from_numpy(command[None]))
@@ -108,6 +124,8 @@ def run(args):
                 # Refresh link frames/velocities to the post-integration qpos.
                 mujoco.mj_forward(bridge.model, bridge.data)
                 linear, angular, gravity = bridge.base_state()
+                if assist:
+                    assist.observe(request, np.r_[linear[:2], angular[2]])
                 pos = bridge.data.xpos[bridge.base]
                 tilt = float(np.rad2deg(np.arccos(np.clip(-gravity[2], -1, 1))))
                 held = bridge.data.qpos[bridge.qpos[10:16]] - bridge.defaults[10:16]
@@ -123,7 +141,8 @@ def run(args):
                 torque = bridge.data.actuator_force[bridge.motors]
                 values = [float(bridge.data.time), *command, linear[0], linear[1], angular[2], linear[2],
                           pos[0], pos[1], pos[2], tilt, max(abs(held)), *force[:2], *contacting.astype(int),
-                          np.mean(abs(torque) >= effort * .999), *estimate]
+                          np.mean(abs(torque) >= effort * .999), *estimate,
+                          request[2], bool(assist and assist.state == "boost"), heading()]
                 row = dict(zip(columns, map(float, values)))
                 csv_writer.writerow(row)
                 rows.append(row)
@@ -174,6 +193,10 @@ def run(args):
             max_tilt_deg=max((r["tilt_deg"] for r in rows), default=0),
             peak_arm_error_rad=max((r["arm_error_rad"] for r in rows), default=0),
             foot_contact_releases=releases.tolist(), interface=audit)
+        report["yaw_start_assist"] = assist_enabled
+        if args.profile == "yaw-step":
+            report["yaw_test"] = yaw_results(rows, initial_heading, dt, report["completed"])
+            print("[YAW]", report["yaw_test"], flush=True)
         (output / "evaluation.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         if trace:
             np.savez_compressed(output / "trace.npz", **{key:np.array([r[key] for r in trace]) for key in trace[0]})
@@ -186,7 +209,9 @@ if __name__ == "__main__":
     p.add_argument("--bundle_dir", type=Path, required=True)
     p.add_argument("--command", type=float, nargs=3, default=[.25, 0, 0])
     p.add_argument("--duration", type=float, default=20.)
-    p.add_argument("--profile", choices=("constant", "start-stop"), default="constant")
+    p.add_argument("--profile", choices=("constant", "start-stop", "yaw-step"), default="constant")
+    p.add_argument("--yaw-start-assist", action="store_true",
+                   help="Boost an in-place -0.30 step from rest until negative yaw is confirmed")
     p.add_argument("--payload_mass", type=float)
     p.add_argument("--friction", type=float)
     p.add_argument("--delay_steps", type=int, choices=range(5))
