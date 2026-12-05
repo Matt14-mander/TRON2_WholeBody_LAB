@@ -80,6 +80,11 @@ def main(args,app):
             sources[dest.name]=hashlib.sha256(dest.read_bytes()).hexdigest()
             experiment=dict(group=args.start_ab, start_reward=START_CONFIG if args.start_ab=='B' else None,
                             checkpoint_sha256=hashlib.sha256(Path(args.teacher_checkpoint).read_bytes()).hexdigest() if args.teacher_checkpoint else None)
+        if args.start_ab=='C':
+            import sfyg_active_vx
+            dest=out/'sources'/'sfyg_active_vx.py'
+            shutil.copy2(sfyg_active_vx.__file__,dest)
+            sources[dest.name]=hashlib.sha256(dest.read_bytes()).hexdigest()
         write(out/'run.json',dict(arguments=vars(args),contract=c,sources=sources,agent=rcfg,experiment=experiment,
                                 environment=cfg.to_dict(),source_core=source_core,low_interface=term.low_cfg))
         if args.mode in ('train','smoke'):
@@ -105,6 +110,8 @@ def main(args,app):
                 saved=torch.load(args.teacher_checkpoint,map_location=env.device,weights_only=False)
                 if saved.get('sfyg_active_contract')!=c or saved.get('development_only'):
                     raise ValueError('Fine-tune parent must match the active longitudinal teacher contract')
+                if args.start_ab=='C' and (saved.get('iter')!=5000 or saved.get('start_experiment')):
+                    raise ValueError('C requires the original 5000-update active teacher')
                 runner.alg.actor_critic.load_state_dict(saved['model_state_dict'],strict=True)
             else:
                 initialize_teacher(runner.alg.actor_critic)
@@ -140,7 +147,10 @@ def main(args,app):
                     write(out/'interface_audit.json',dict(active_targets=True,target_history=True,
                           partial_reset=env.num_envs>1,frozen_low=fingerprint(term.low)==before,
                           observed_start_shortfall=observed_penalty if check_start else None))
-            runner.learn(args.max_iterations,init_at_random_ep_len=False)
+            if args.start_ab=='C':
+                sfyg_active_vx.train(runner,term,env,args,out,experiment)
+            else:
+                runner.learn(args.max_iterations,init_at_random_ep_len=False)
             if not all(torch.isfinite(p).all() for p in runner.alg.actor_critic.parameters()):
                 raise FloatingPointError('Nonfinite trained actor/critic')
             if args.mode=='train': export_teacher(runner.alg.actor_critic,out/'exported'/f'model_{args.max_iterations}',c)
@@ -150,12 +160,15 @@ def main(args,app):
                 if not args.teacher_checkpoint: raise ValueError('Evaluation requires teacher checkpoint')
                 saved=torch.load(args.teacher_checkpoint,map_location=env.device,weights_only=False)
                 if saved.get('sfyg_active_contract')!=c or saved.get('development_only'): raise ValueError('Active teacher contract mismatch/development checkpoint')
+                if args.start_ab=='C' and Path(args.teacher_checkpoint).stem != f"model_{saved['iter']}":
+                    raise ValueError('Checkpoint filename and actual update count differ')
                 actor=ActorCritic(147,177,9,actor_hidden_dims=[128]*3,critic_hidden_dims=[128]*3,activation='elu').to(env.device)
                 actor.load_state_dict(saved['model_state_dict']); actor.eval()
             cases=([(cmd,j) for cmd in s.probe_commands
                     for j in (-2,0,1,2,3,4,5,-1)] if actor is None else
                    [(w,-3) for w in ([[fx,0.,0.] for fx in EVAL_FX] if args.start_ab else s.evaluation_wrenches)])
             reports=[]
+            shared = {0: [], 8: []} if args.start_ab=='C' and saved.get('iter')==5000 else {}
             with torch.inference_mode(),(out/'steps.jsonl').open('w') as stream:
                 for vector,joint in cases:
                     for episode in range(args.episodes):
@@ -169,6 +182,8 @@ def main(args,app):
                             if not app.is_running(): raise RuntimeError('Simulator interrupted')
                             raw=(actor.act_inference(obs['policy']) if actor is not None else
                                  probe_action(step*.02,joint,vector,s).to(env.device).repeat(env.num_envs,1))
+                            if vector[0] in shared and 250 <= step < 650:
+                                shared[vector[0]].append(torch.cat((obs['policy'],raw[:,:1]),1)[alive].cpu())
                             obs,reward,failed,timeout,info=env.step(raw)
                             if not torch.isfinite(reward).all() or not all(torch.isfinite(v).all() for v in obs.values()):
                                 raise FloatingPointError('Nonfinite rollout')
@@ -192,8 +207,13 @@ def main(args,app):
                                     result.update(longitudinal_tracking(data, vector[0]))
                                     if args.start_ab:
                                         result.update(start_metrics(data,vector[0]))
+                                    if args.start_ab=='C':
+                                        result.update(sfyg_active_vx.overshoot(data,vector[0]))
                                     result['passed'] = result['passed'] and result['force_progress']
                             reports.append(result); print('[ACTIVE]',result,flush=True)
+            if shared:
+                torch.save({fx:torch.cat(samples) for fx,samples in shared.items() if samples},
+                           out/'shared_inputs.pt')
             report=dict(contract=c,simulator='isaac',mode=args.mode,reports=reports,
                         passed=all(r['passed'] for r in reports),frozen_weights_verified=fingerprint(term.low)==before,
                         hardware_acceptance=False)
@@ -213,7 +233,7 @@ if __name__=='__main__':
     p.add_argument('--profile',choices=['omni','longitudinal'],default='omni')
     p.add_argument('--low_checkpoint',required=True)
     p.add_argument('--teacher_checkpoint')
-    p.add_argument('--start_ab', choices=['A','B'],help='Paired active longitudinal teacher fine-tune / extended evaluation')
+    p.add_argument('--start_ab', choices=['A','B','C'],help='Active longitudinal teacher fine-tune / extended evaluation')
     p.add_argument('--probe_report')
     p.add_argument('--num_envs',type=int,default=4)
     p.add_argument('--episodes',type=int,default=3)

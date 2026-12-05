@@ -10,6 +10,68 @@ from sfyg_teacher_core import History
 from sfyg_active_arm_core import longitudinal_tracking
 
 class ActiveArmTests(unittest.TestCase):
+    def test_c_zero_weight_matches_fixed_ppo(self):
+        from copy import deepcopy
+        from types import SimpleNamespace
+        from sfyg_active_vx import update
+        sys.path.insert(0, str(ROOT/'rsl_rl'))
+        from rsl_rl.algorithm.ppo import PPO
+        from rsl_rl.modules import ActorCritic
+        torch.manual_seed(7)
+        actor = ActorCritic(147,177,9,actor_hidden_dims=[16],critic_hidden_dims=[16])
+        encoder = SimpleNamespace(num_output_dim=0, encode=lambda x: x[:, :0])
+        alg = PPO(8, encoder, actor, schedule='fixed', num_mini_batches=2,
+                  num_learning_epochs=2, learning_rate=1e-4, entropy_coef=.001)
+        alg.init_storage(8,4,[147],[177],[147],[0],[9])
+        with torch.no_grad():
+            for _ in range(4):
+                obs = torch.randn(8,147)
+                alg.act(obs,obs,obs[:,:0],torch.randn(8,177))
+                alg.process_env_step(torch.randn(8),torch.zeros(8),{},obs)
+            alg.compute_returns(torch.randn(8,177))
+        baseline = deepcopy(alg)
+        torch.manual_seed(10)
+        baseline.update()
+        torch.manual_seed(10)
+        update(alg, torch.ones(4,8,3), coefficient=0.)
+        torch.testing.assert_close(actor.state_dict(),baseline.actor_critic.state_dict())
+
+    def test_c_signed_start_fade_and_partial_reset(self):
+        from sfyg_active_vx import StartWeights
+        detector = StartWeights(4, 'cpu')
+        ref = torch.tensor([.2, -.2, 0., .05])
+        idle = torch.zeros(4)
+        t = torch.full((4,), 6.)
+        for _ in range(9):
+            self.assertEqual(detector.step(t, ref, idle).sum(), 1)
+        self.assertEqual(detector.step(t, ref, idle).sum(), 3)
+        for _ in range(11):
+            weights = detector.step(t, ref, ref)
+        self.assertAlmostEqual(float(weights[1, 2]), .9)
+        for _ in range(30):
+            weights = detector.step(t, ref, idle)
+        self.assertEqual(weights.sum(), 1)
+        detector.step(torch.tensor([0.,6.,6.,6.]), ref, idle)
+        for _ in range(10):
+            weights = detector.step(t, ref, idle)
+        self.assertEqual(weights[0, 1], 1)
+        self.assertEqual(weights[1, 2], 0)
+        self.assertFalse(detector.step(t+7, ref, idle).any())
+        self.assertEqual(detector.step(t+10, idle, idle).sum(), 4)
+
+    def test_c_auxiliary_gradients_and_calibration(self):
+        from sfyg_active_vx import auxiliary, calibrate, overshoot
+        mu = torch.zeros(4, requires_grad=True)
+        loss, _ = auxiliary(mu, torch.tensor([.2,.2,-.2,.2]),
+                            torch.tensor([[0.,1,0],[0,1,0],[0,0,.5],[0,0,0]]))
+        loss.backward()
+        torch.testing.assert_close(mu.grad, torch.tensor([-1.25,-1.25,1.25,0.]))
+        self.assertEqual(calibrate([[2.,4.]]*4)['weight'], .25)
+        with self.assertRaises(ValueError):
+            calibrate([[2.,0.]]*4)
+        rows = [dict(time_s=6.,velocity=[-.32])]*100
+        self.assertAlmostEqual(overshoot(rows,-8)['overshoot'], .12)
+
     def test_start_reward_eligibility_reset_and_release(self):
         from sfyg_active_start import StartDetector
         d=StartDetector(5,'cpu')
