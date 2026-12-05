@@ -22,7 +22,7 @@ def hashes():
     return {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in (PARENT, LOW, ROW)}
 
 
-def evaluate(root, group, device):
+def evaluate(root, group, device, row_path=None):
     sys.argv = sys.argv[:1]
     sys.path.insert(0, str(Path('scripts/rsl_rl').resolve()))
     import train_sfyg_active_teacher as entry
@@ -38,8 +38,14 @@ def evaluate(root, group, device):
         import sfyg_active_start as start
         from sfyg_teacher_core import fingerprint
 
-        row = torch.load(ROW, map_location='cpu', weights_only=True)
-        if row['parent_sha256'] != PARENT_SHA or row['train_history_N'] != 0:
+        row = torch.load(row_path or ROW, map_location='cpu', weights_only=True)
+        if row['parent_sha256'] != PARENT_SHA:
+            raise ValueError('Wrong fitted parent')
+        if group == 'refit':
+            if (row.get('fit_kind') != 'mixed_history_ridge' or row.get('train_seeds') != [142,143]
+                    or row.get('validation_seed') != 144):
+                raise ValueError('Wrong mixed-history fit')
+        elif row.get('train_history_N') != 0:
             raise ValueError('Wrong fitted row')
         actors = []
 
@@ -49,7 +55,7 @@ def evaluate(root, group, device):
             def load_state_dict(self, state, **kwargs):
                 result = super().load_state_dict(state, **kwargs)
                 self.requires_grad_(False)
-                if group == 'fit_0N':
+                if group in ('fit_0N','refit'):
                     head = self.actor[-1]
                     for dst, src in ((head.weight[0], row['vx_weight']),
                                      (head.bias[0], row['vx_bias'])):
@@ -193,9 +199,61 @@ def summarize(root):
     print(output, flush=True)
 
 
+def paired_report(root):
+    with (root/'episodes.csv').open() as stream:
+        rows = list(csv.DictReader(stream))
+    fields = ('complete','idle','start','latency','restops','clip_pct','overshoot',
+              'last_vx','release','tail_vx','tail_cmd')
+    paired = defaultdict(dict)
+    for r in rows:
+        paired[(float(r['fx']),int(r['seed']),int(r['env']))][r['group']] = r
+    entries = []
+    for (fx,seed,env), groups in sorted(paired.items()):
+        record = dict(fx=fx,seed=seed,env=env)
+        for group in ('fit_0N','reference','refit'):
+            for field in fields:
+                record[f'{group}_{field}'] = groups[group][field]
+        entries.append(record)
+    with (root/'paired.csv').open('w',newline='') as f:
+        writer = csv.DictWriter(f,fieldnames=list(entries[0]))
+        writer.writeheader()
+        writer.writerows(entries)
+
+
+def refit_only(root, baseline, row_path, device):
+    global GROUPS
+    GROUPS = ('fit_0N','reference','refit')
+    previous = json.loads((baseline/'inputs.json').read_text())
+    before = hashes()
+    if before != previous or before[str(PARENT)] != PARENT_SHA or before[str(LOW)] != LOW_SHA:
+        raise ValueError('Baseline input hashes do not match')
+    row_hash = hashlib.sha256(row_path.read_bytes()).hexdigest()
+    for group in GROUPS[:2]:
+        folder = baseline/group
+        cfg = json.loads((folder/'run.json').read_text())['arguments']
+        if (cfg['seed'],cfg['num_envs'],cfg['episodes'],cfg['comparison_group']) != (142,4,3,group):
+            raise ValueError(f'Unexpected baseline sampling: {group}')
+        (root/group).symlink_to(folder.resolve(),target_is_directory=True)
+    (root/'inputs.json').write_text(json.dumps({**before,str(row_path):row_hash},indent=2))
+    subprocess.run([sys.executable,'-u',__file__,str(root),'refit',str(row_path)],check=True)
+    fingerprint = (root/'refit/teacher_fingerprint.txt').read_text()
+    if fingerprint in [(root/g/'teacher_fingerprint.txt').read_text() for g in GROUPS[:2]]:
+        raise ValueError('Refit did not produce distinct teacher weights')
+    if hashes()!=before or hashlib.sha256(row_path.read_bytes()).hexdigest()!=row_hash:
+        raise ValueError('Input weights changed')
+    summarize(root)
+    paired_report(root)
+    print('[DONE]',root,flush=True)
+
+
 if __name__ == '__main__':
     root = Path(sys.argv[1]).resolve()
     device = os.environ.get('DEVICE','cuda:1')
+    if len(sys.argv)==5 and sys.argv[2]=='--refit-only':
+        refit_only(root,Path(sys.argv[3]).resolve(),Path(sys.argv[4]).resolve(),device)
+        raise SystemExit(0)
+    if len(sys.argv)==4 and sys.argv[2]=='refit':
+        evaluate(root,'refit',device,Path(sys.argv[3]))
     if len(sys.argv)==3:
         evaluate(root,sys.argv[2],device)
     before = hashes()
