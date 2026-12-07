@@ -84,6 +84,17 @@ def estimator_step(estimator, optimizer, history, target_reference):
     return float(loss.detach())
 
 
+def active_student_vx_loss(student, batch):
+    """Supervise the longitudinal student mean on the command sent to the frozen low policy."""
+    device = next(student.parameters()).device
+    history = batch["history144"].to(device)
+    _history(history)
+    target = batch["executed_vx"].detach().to(device)
+    if target.shape != (len(history), 1) or not len(history) or not torch.isfinite(target).all():
+        raise ValueError("Expected one finite executed vx label per arm history")
+    return (student(history)[:, :1] - target).square().mean()
+
+
 def latent_normal_kl(student_mean, student_std, teacher_mean, teacher_std):
     """KL(Student || Teacher) for RAW Normal actions, before T1 clipping.
 

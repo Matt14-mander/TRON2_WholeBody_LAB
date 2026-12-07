@@ -15,6 +15,24 @@ sys.path[:0]=[str(ROOT/'rsl_rl'),str(ROOT/'exts/bipedal_locomotion'),str(ROOT/'s
 def write(path,value):
     path.write_text(json.dumps(value,indent=2,default=str,allow_nan=False),encoding='utf-8')
 
+def compatible_active_weights(saved, current):
+    previous = saved.get('sfyg_active_contract')
+    if saved.get('development_only') or not isinstance(previous, dict):
+        return False
+    if previous == current:
+        return True
+    # The preceding actor used identical features and outputs. Only the downstream
+    # execution rule changed. Keep all remaining contract and source checks exact.
+    legacy = deepcopy(current)
+    legacy.pop('teacher_vx_execution', None)
+    hashes = legacy['implementation_sha256']
+    old_env = previous.get('implementation_sha256', {}).get('sfyg_active_arm_env.py')
+    if old_env not in ('d04e90f8d40acf6def5fb0c87df51c43efd16d9d7d11e7909068f531c7fc8e5e',
+                       'a7f10ed8c082590180655265cee35ff352cc9b7a29b1e268df40f2b3a5fc36df'):
+        return False
+    hashes['sfyg_active_arm_env.py'] = old_env
+    return previous == legacy
+
 def main(args,app):
     import torch
     from sfyg_active_arm_core import ActiveSettings,contract,probe_action,summarize,ROBUST_CHECKPOINT_SHA,validate_probe
@@ -41,6 +59,14 @@ def main(args,app):
     out=Path(args.output_dir).resolve(); out.mkdir(parents=True,exist_ok=False)
     torch.manual_seed(args.seed)
     cfg=ActiveEnvCfg(); cfg.active_settings=asdict(s)
+    cfg.actions.transport.gate_teacher_vx = args.mode != 'probe'
+    export_labels = getattr(args, 'export_student_vx', False)
+    if export_labels and args.mode != 'eval':
+        raise ValueError('--export_student_vx requires a teacher evaluation')
+    eval_fx = getattr(args, 'eval_fx', None)
+    if eval_fx is not None and (args.mode != 'eval' or not args.start_ab or
+                                any(f not in EVAL_FX for f in eval_fx) or len(set(eval_fx)) != len(eval_fx)):
+        raise ValueError('--eval_fx requires distinct supported longitudinal --start_ab eval forces')
     if args.mode in ('train','smoke') and args.start_ab=='B':
         configure_training_reward(cfg)
     cfg.scene.num_envs=args.num_envs; cfg.sim.device=args.device; cfg.seed=args.seed
@@ -55,6 +81,7 @@ def main(args,app):
             raise ValueError('Only the original official robust_5000 permitted')
         before=fingerprint(term.low)
         c=contract(term.low_sha,s)
+        c['teacher_vx_execution']='true interval Fx == 0 sets only executed vx to zero; direct low-level probes bypass'
         c['low_hash_kind']='checkpoint_sha256'
         c['environment_settings']=dict(payload_mass=.5,force_bounds=s.force_bounds,delay_steps=2)
         c['reward']='8*negative_xy_squared_error + 2*negative_yaw_squared_error; see source snapshot'
@@ -108,7 +135,7 @@ def main(args,app):
             runner=Runner(RslRlVecEnvWrapper(env,clip_actions=None),deepcopy(rcfg),log_dir=str(out),device=args.device)
             if args.start_ab and args.teacher_checkpoint:
                 saved=torch.load(args.teacher_checkpoint,map_location=env.device,weights_only=False)
-                if saved.get('sfyg_active_contract')!=c or saved.get('development_only'):
+                if not compatible_active_weights(saved,c):
                     raise ValueError('Fine-tune parent must match the active longitudinal teacher contract')
                 if args.start_ab=='C' and (saved.get('iter')!=5000 or saved.get('start_experiment')):
                     raise ValueError('C requires the original 5000-update active teacher')
@@ -159,18 +186,20 @@ def main(args,app):
             if args.mode=='eval':
                 if not args.teacher_checkpoint: raise ValueError('Evaluation requires teacher checkpoint')
                 saved=torch.load(args.teacher_checkpoint,map_location=env.device,weights_only=False)
-                if saved.get('sfyg_active_contract')!=c or saved.get('development_only'): raise ValueError('Active teacher contract mismatch/development checkpoint')
+                if not compatible_active_weights(saved,c): raise ValueError('Active teacher contract mismatch/development checkpoint')
                 if args.start_ab=='C' and Path(args.teacher_checkpoint).stem != f"model_{saved['iter']}":
                     raise ValueError('Checkpoint filename and actual update count differ')
                 actor=ActorCritic(147,177,9,actor_hidden_dims=[128]*3,critic_hidden_dims=[128]*3,activation='elu').to(env.device)
                 actor.load_state_dict(saved['model_state_dict']); actor.eval()
             cases=([(cmd,j) for cmd in s.probe_commands
                     for j in (-2,0,1,2,3,4,5,-1)] if actor is None else
-                   [(w,-3) for w in ([[fx,0.,0.] for fx in EVAL_FX] if args.start_ab else s.evaluation_wrenches)])
+                   [(w,-3) for w in ([[fx,0.,0.] for fx in (eval_fx or EVAL_FX)] if args.start_ab else s.evaluation_wrenches)])
             reports=[]
+            if export_labels:
+                (out/'student_vx').mkdir()
             shared = {0: [], 8: []} if args.start_ab=='C' and saved.get('iter')==5000 else {}
             with torch.inference_mode(),(out/'steps.jsonl').open('w') as stream:
-                for vector,joint in cases:
+                for case_index,(vector,joint) in enumerate(cases):
                     for episode in range(args.episodes):
                         obs,_=env.reset(seed=args.seed+episode)
                         term.wrench[:]=torch.tensor(vector if actor is not None else [0.,0.,0.],device=env.device)
@@ -178,13 +207,25 @@ def main(args,app):
                         obs=env.observation_manager.compute()
                         alive=torch.ones(env.num_envs,dtype=torch.bool,device=env.device)
                         rows=[[] for _ in range(env.num_envs)]
+                        samples=[]
                         for step in range(1000):
                             if not app.is_running(): raise RuntimeError('Simulator interrupted')
                             raw=(actor.act_inference(obs['policy']) if actor is not None else
                                  probe_action(step*.02,joint,vector,s).to(env.device).repeat(env.num_envs,1))
                             if vector[0] in shared and 250 <= step < 650:
                                 shared[vector[0]].append(torch.cat((obs['policy'],raw[:,:1]),1)[alive].cpu())
+                            if export_labels:
+                                # Same pre-action history as the teacher, excluding privileged wrench.
+                                history = obs['policy'][alive, :144].clone()
                             obs,reward,failed,timeout,info=env.step(raw)
+                            if export_labels:
+                                state = info['teacher_state']
+                                command = state['command'][alive, :1]
+                                zero_fx = state['applied_wrench'][alive, :1] == 0
+                                if torch.any(command[zero_fx] != 0):
+                                    raise RuntimeError('Executed teacher vx is nonzero at zero Fx')
+                                samples.append((history.cpu(), command.cpu(), alive.nonzero().flatten().cpu(),
+                                                torch.full((len(command),),step,dtype=torch.long)))
                             if not torch.isfinite(reward).all() or not all(torch.isfinite(v).all() for v in obs.values()):
                                 raise FloatingPointError('Nonfinite rollout')
                             st={k:v.cpu().tolist() for k,v in info['teacher_state'].items()}
@@ -196,6 +237,11 @@ def main(args,app):
                                 stream.write(json.dumps(row,allow_nan=False)+'\n'); rows[i].append(row)
                             alive &= ~(failed|timeout)
                             if not alive.any(): break
+                        if export_labels:
+                            h,v,ids,steps = (torch.cat(col) for col in zip(*samples))
+                            torch.save(dict(history144=h, executed_vx=v, env=ids, step=steps,
+                                            seed=args.seed+episode, wrench_case=vector),
+                                       out/'student_vx'/f'case_{case_index}_episode_{episode}.pt')
                         for i,data in enumerate(rows):
                             result=dict(environment=i,episode=episode,case=vector,joint=joint,**summarize(data,joint not in (-2,-3)))
                             if actor is not None:
@@ -237,6 +283,8 @@ if __name__=='__main__':
     p.add_argument('--probe_report')
     p.add_argument('--num_envs',type=int,default=4)
     p.add_argument('--episodes',type=int,default=3)
+    p.add_argument('--eval_fx',type=float,nargs='+',help='Ordered longitudinal evaluation force cases in N')
+    p.add_argument('--export_student_vx',action='store_true',help='Save pre-action arm history and executed vx labels')
     p.add_argument('--amplitude',type=float,default=.15)
     p.add_argument('--seed',type=int,default=42)
     p.add_argument('--max_iterations',type=int,default=5000)

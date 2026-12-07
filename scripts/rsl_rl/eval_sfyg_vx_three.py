@@ -104,13 +104,15 @@ def evaluate(root, group, device, row_path=None):
     raise SystemExit(status)
 
 
-def metrics(r, rows, group):
+def metrics(r, rows, group, gated=False):
     import numpy as np
     fx = r['case'][0]
     t, raw, cmd, ref, vx = np.asarray(rows).T
     if not np.isfinite(rows).all() or (np.diff(t) <= 0).any():
         raise ValueError('Invalid frames')
     expected = ref if group == 'reference' else raw.clip(-.3, .3)
+    if gated:
+        expected = np.where(ref == 0, 0., expected)
     # Pre-step settle mask can extend through the sample stamped 3.00 s.
     np.testing.assert_allclose(cmd[t > 3.01], expected[t > 3.01], atol=1e-6)
     latency = r['start_latency_s']
@@ -164,7 +166,7 @@ def summarize(root):
             rows = frames[key(r)]
             if r['completed'] and len(rows)!=1000:
                 raise ValueError('Truncated log')
-            results.append(metrics(r,rows,group))
+            results.append(metrics(r,rows,group,'teacher_vx_execution' in report['contract']))
     with (root/'episodes.csv').open('w',newline='') as f:
         writer = csv.DictWriter(f,fieldnames=list(results[0]))
         writer.writeheader()

@@ -65,11 +65,13 @@ class ActiveAction(TeacherAction):
         self.previous.copy_(self.raw); self.raw.copy_(actions)
         self.last_arm_target.copy_(self.arm_target)
         cmd,target = execute(actions,self.arm_target,self.nominal[:,:6],self.limits,self.active)
+        self.interval_reference.copy_(self.reference())
+        if self.cfg.gate_teacher_vx:
+            cmd[:, 0].masked_fill_(self.interval_reference[:, 0] == 0, 0.)
         settling = self.time()<self.settings.settle
         cmd[settling]=0
         target[settling]=self.nominal[settling,:6]
         self.command.copy_(cmd); self.arm_target.copy_(target)
-        self.interval_reference.copy_(self.reference())
         d=self._asset.data
         obs=low_observation(d.root_ang_vel_b,d.projected_gravity_b,d.joint_pos[:,self.leg_ids],
             d.joint_vel[:,self.leg_ids],self.last_leg,self._env.episode_length_buf,self.low_cfg)
@@ -131,6 +133,7 @@ def cost(env,name): return controller(env).costs()[name]
 @configclass
 class ActiveActionCfg(TeacherActionCfg):
     class_type: type = ActiveAction
+    gate_teacher_vx: bool = True
 
 @configclass
 class ActiveActions:
