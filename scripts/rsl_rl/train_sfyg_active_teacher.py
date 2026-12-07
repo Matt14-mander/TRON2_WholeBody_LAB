@@ -53,12 +53,18 @@ def main(args,app):
         raise ValueError('Start A/B requires longitudinal training or evaluation')
     if args.start_ab and args.mode=='train' and not args.teacher_checkpoint:
         raise ValueError('Both fine-tunes require the same parent active teacher checkpoint')
-    if args.teacher_checkpoint and args.mode=='train' and not args.start_ab:
-        raise ValueError('Warm-start training requires --start_ab')
+    handle = getattr(args, 'handle_omni', False)
+    if handle and (s.profile != 'omni' or (args.mode == 'train' and not args.teacher_checkpoint)):
+        raise ValueError('Handle training requires the omni profile and a longitudinal parent')
+    if args.teacher_checkpoint and args.mode=='train' and not (args.start_ab or handle):
+        raise ValueError('Warm-start training requires --start_ab or --handle_omni')
     source_core=verify_source(ROOT)
     out=Path(args.output_dir).resolve(); out.mkdir(parents=True,exist_ok=False)
     torch.manual_seed(args.seed)
     cfg=ActiveEnvCfg(); cfg.active_settings=asdict(s)
+    if handle:
+        import sfyg_handle_task as handles
+        ActiveEnv = handles.configure(cfg)
     cfg.actions.transport.gate_teacher_vx = args.mode != 'probe'
     export_labels = getattr(args, 'export_student_vx', False)
     if export_labels and args.mode != 'eval':
@@ -87,6 +93,16 @@ def main(args,app):
         c['reward']='8*negative_xy_squared_error + 2*negative_yaw_squared_error; see source snapshot'
         c['implementation_sha256']={name:hashlib.sha256((Path(__file__).parent/name).read_bytes()).hexdigest()
             for name in ('sfyg_active_arm_core.py','sfyg_active_arm_env.py','sfyg_teacher_core.py','sfyg_teacher_env.py')}
+        if handle:
+            from dataclasses import replace
+            longitudinal = replace(s, profile='longitudinal')
+            parent_contract = deepcopy(c)
+            parent_contract.update(contract(term.low_sha, longitudinal))
+            parent_contract['environment_settings']['force_bounds'] = longitudinal.force_bounds
+            c['handle_x_m'] = handles.HANDLE_X_M
+            c['privilege'] = 'Fx,Fy and task Mz / [40,40,10]; lateral moment about base origin; longitudinal force at payload COM'
+            c['reward'] = c['reward'].replace('2*negative_yaw', '12*negative_yaw')
+            c['implementation_sha256']['sfyg_handle_task.py'] = hashlib.sha256(Path(handles.__file__).read_bytes()).hexdigest()
         obs,_=env.reset(seed=args.seed)
         if obs['policy'].shape[-1]!=147 or obs['critic'].shape[-1]!=177: raise ValueError('Observation mismatch')
         mass=term._asset.root_physx_view.get_masses()[:,term.payload_id]
@@ -100,6 +116,11 @@ def main(args,app):
             sources[name]=hashlib.sha256(dest.read_bytes()).hexdigest()
         rcfg=runner_config(); rcfg['save_interval']=args.save_interval
         experiment=None
+        if handle:
+            shutil.copy2(handles.__file__,out/'sources'/'sfyg_handle_task.py')
+            sources['sfyg_handle_task.py'] = c['implementation_sha256']['sfyg_handle_task.py']
+            rcfg['algorithm'].update(schedule='fixed', learning_rate=5e-5)
+            experiment = dict(handle_x_m=handles.HANDLE_X_M, parent=str(args.teacher_checkpoint))
         if args.start_ab:
             rcfg['algorithm']['schedule']='fixed'
             dest=out/'sources'/'sfyg_active_start.py'
@@ -133,13 +154,19 @@ def main(args,app):
                         optimizer_state_dict=self.alg.optimizer.state_dict(),iter=getattr(self,'updates',0),
                         sfyg_active_contract=c,start_experiment=experiment,development_only=args.mode=='smoke'),path)
             runner=Runner(RslRlVecEnvWrapper(env,clip_actions=None),deepcopy(rcfg),log_dir=str(out),device=args.device)
-            if args.start_ab and args.teacher_checkpoint:
+            if (args.start_ab or handle) and args.teacher_checkpoint:
                 saved=torch.load(args.teacher_checkpoint,map_location=env.device,weights_only=False)
-                if not compatible_active_weights(saved,c):
+                if not compatible_active_weights(saved,parent_contract if handle else c):
                     raise ValueError('Fine-tune parent must match the active longitudinal teacher contract')
                 if args.start_ab=='C' and (saved.get('iter')!=5000 or saved.get('start_experiment')):
                     raise ValueError('C requires the original 5000-update active teacher')
                 runner.alg.actor_critic.load_state_dict(saved['model_state_dict'],strict=True)
+                if handle:
+                    # These two rows were masked during longitudinal training.
+                    with torch.no_grad():
+                        head = runner.alg.actor_critic.actor[-1]
+                        head.weight[1:3].zero_()
+                        head.bias[1:3].zero_()
             else:
                 initialize_teacher(runner.alg.actor_critic)
             low_ids={id(p) for p in term.low.parameters()}
@@ -195,6 +222,9 @@ def main(args,app):
                     for j in (-2,0,1,2,3,4,5,-1)] if actor is None else
                    [(w,-3) for w in ([[fx,0.,0.] for fx in (eval_fx or EVAL_FX)] if args.start_ab else s.evaluation_wrenches)])
             reports=[]
+            if handle and actor is not None:
+                cases = [(v,-3) for v in ([[0.,0.,0.],[8.,0.,0.],[-8.,0.,0.]] +
+                                         [handles.side_case(*case) for case in handles.LATERAL_CASES])]
             if export_labels:
                 (out/'student_vx').mkdir()
             shared = {0: [], 8: []} if args.start_ab=='C' and saved.get('iter')==5000 else {}
@@ -249,9 +279,17 @@ def main(args,app):
                                 result['force_tracking_rmse']=[sum((r['velocity'][a]-r['reference'][a])**2 for r in plateau)/max(1,len(plateau)) for a in range(3)]
                                 result['force_tracking_rmse']=[v**.5 for v in result['force_tracking_rmse']]
                                 result['passed']=result['passed'] and all(v<b for v,b in zip(result['force_tracking_rmse'],[.075,.075,.15]))
-                                if s.profile == 'longitudinal':
+                                if handle and result['completed']:
+                                    result['motion'] = handles.motion(data)
+                                    if vector[1]:
+                                        vy, wz = result['motion']['vy'], result['motion']['wz']
+                                        sign = 1 if vector[1] > 0 else -1
+                                        result['lateral_progress'] = sign*vy > .05
+                                        result['yaw_response'] = sign*wz > .05 if vector[2] else abs(wz) < .05
+                                        result['passed'] &= result['lateral_progress'] and result['yaw_response']
+                                if s.profile == 'longitudinal' or (handle and vector[1] == 0):
                                     result.update(longitudinal_tracking(data, vector[0]))
-                                    if args.start_ab:
+                                    if args.start_ab or handle:
                                         result.update(start_metrics(data,vector[0]))
                                     if args.start_ab=='C':
                                         result.update(sfyg_active_vx.overshoot(data,vector[0]))
@@ -264,6 +302,17 @@ def main(args,app):
                         passed=all(r['passed'] for r in reports),frozen_weights_verified=fingerprint(term.low)==before,
                         hardware_acceptance=False)
             write(out/'evaluation.json',report)
+            if handle and actor is not None:
+                pairs = handles.paired_report(reports,args.seed)
+                write(out/'paired.json',pairs)
+                for fy in (4.,-4.):
+                    group = [p for p in pairs if p['fy']==fy]
+                    valid = [p for p in group if p['front_minus_center'] is not None]
+                    print(f'Fy={fy:+g} N complete pairs {len(valid)}/{len(group)}')
+                    for side in ('center','front','front_minus_center'):
+                        if valid:
+                            print(side, {k:round(sum(p[side][k] for p in valid)/len(valid),5)
+                                         for k in ('vy','wz','yaw_deg')})
         if fingerprint(term.low)!=before: raise RuntimeError('Frozen policy changed')
         verify_source(ROOT)
         write(out/'completion.json',dict(completed=True,mode=args.mode,frozen_weights_verified=True,source_core_verified=True))
@@ -277,6 +326,7 @@ if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--mode',choices=['probe','train','eval','smoke'],default='probe')
     p.add_argument('--profile',choices=['omni','longitudinal'],default='omni')
+    p.add_argument('--handle_omni', action='store_true', help='Center and virtual front-handle pulling curriculum')
     p.add_argument('--low_checkpoint',required=True)
     p.add_argument('--teacher_checkpoint')
     p.add_argument('--start_ab', choices=['A','B','C'],help='Active longitudinal teacher fine-tune / extended evaluation')
