@@ -78,7 +78,7 @@ def zero_refit_targets(rows, report):
         raise ValueError("Expected a successful teacher_vx start")
     side = "forward" if report["case"][0] > 0 else "backward"
     confirm = 3 + report["start_latency_s"]
-    loaded = active & ~zero
+    loaded = ~zero
     return {
         side + "_start": (loaded & (t <= confirm + .02), raw),
         side + "_walk": (loaded & (t > confirm + .02) & (t < 13), raw),
@@ -86,6 +86,37 @@ def zero_refit_targets(rows, report):
         side + "_release": (zero & (t >= 15) & (t < 18), zeros),
         side + "_tail": (zero & (t >= 18), zeros),
     }
+
+
+def constrained_row(gram, rhs, anchors, limit):
+    """Solve the ridge QP with two-sided bounds on each recorded anchor."""
+    from scipy.optimize import LinearConstraint, minimize
+
+    # With gram = L L.T and z = L.T delta, the objective is a Euclidean projection.
+    lower = torch.linalg.cholesky(gram)
+    center = torch.linalg.solve_triangular(lower, rhs[:, None], upper=False).flatten().numpy()
+    a = torch.linalg.solve_triangular(lower, anchors.T, upper=False).T.contiguous().numpy()
+    # Leave room for solver tolerances and conversion to the stored float32 row.
+    bound = limit * .999
+    selected = np.zeros(len(a), dtype=bool)
+    z = center.copy()
+    for iteration in range(200):
+        violation = np.abs(a @ z) - bound
+        if violation.max() <= min(1e-9, limit * 1e-6):
+            delta = torch.linalg.solve_triangular(lower.T, torch.from_numpy(z)[:, None], upper=True)
+            return delta.flatten(), iteration, int(selected.sum())
+        candidates = np.flatnonzero((violation > 0) & ~selected)
+        if not candidates.size:
+            raise RuntimeError("QP solver did not satisfy its active constraints")
+        selected[candidates[np.argsort(violation[candidates])[-16:]]] = True
+        constraint = LinearConstraint(a[selected], -bound, bound)
+        sol = minimize(lambda p: .5 * np.sum((p-center)**2), z, jac=lambda p: p-center,
+                       constraints=[constraint], method="SLSQP",
+                       options={"ftol": 1e-12, "maxiter": 500})
+        if not sol.success or not np.isfinite(sol.x).all():
+            raise RuntimeError(f"Velocity QP failed: {sol.message}")
+        z = sol.x
+    raise RuntimeError("Velocity QP exceeded constraint-generation iteration budget")
 
 
 @torch.no_grad()
@@ -156,16 +187,17 @@ def train(args):
         for x, y in tracks:
             priority = 2 if name.endswith("_start") else 1
             if refit:
-                priority = 4 if name.endswith(("_start", "_walk")) or name == "idle_event" else 1
+                priority = 4 if name == "idle_event" or name.endswith(("_release", "_tail")) else 1
             weight = priority / (len(tracks)*len(y))
             gram.addmm_(x.T, x, alpha=weight)
             rhs += weight * (x.T @ (y - x @ theta))
     delta = torch.linalg.solve(gram, rhs)
     if refit:
-        # Bound the largest change on the recorded loaded trajectories (physical m/s).
-        shift = max((x @ delta).abs().max().item() for name, tracks in samples.items()
-                    if name.endswith(("_start", "_walk", "_ramp")) for x, _ in tracks)
-        delta *= min(1., args.max_anchor_shift / max(shift, 1e-12))
+        anchors = {name: torch.cat([x for x, _ in tracks]) for name, tracks in samples.items()
+                   if name.endswith(("_start", "_walk", "_ramp"))}
+        all_x = torch.cat(list(anchors.values()))
+        shift = (all_x @ delta).abs().max().item()
+        delta, rounds, constraints = constrained_row(gram, rhs, all_x, args.max_anchor_shift)
     result = (theta + delta).float()
     if not torch.isfinite(result).all():
         raise ValueError("Nonfinite velocity row")
@@ -173,8 +205,28 @@ def train(args):
     actor.actor[-1].bias[0].copy_(result[-1])
     metadata = dict(source=str(args.run), train_seeds=[142,143], ridge=args.ridge, phase_frames=counts)
     if refit:
-        metadata.update(method="idle_event_release_refit", parent_sha256=parent_sha,
-                        max_anchor_shift=args.max_anchor_shift, unbounded_anchor_shift=shift)
+        metadata.update(method="constrained_idle_release_refit", parent_sha256=parent_sha,
+                        max_anchor_shift=args.max_anchor_shift, unbounded_anchor_shift=shift,
+                        solver_rounds=rounds, solver_constraint_rows=constraints)
+        # Compare the actual float32 head outputs, as well as the analytical shifts.
+        old_weight = head.weight.clone()
+        old_bias = head.bias.clone()
+        old_weight[0], old_bias[0] = theta[:-1].float(), theta[-1].float()
+        stats = {}
+        for name, x in anchors.items():
+            h = x[:, :-1].float().contiguous()
+            applied = (head(h)[:, 0] - torch.nn.functional.linear(h, old_weight, old_bias)[:, 0])
+            exact = x @ (result.double() - theta)
+            peak = max(applied.abs().max().item(), exact.abs().max().item())
+            if not np.isfinite(peak) or peak > args.max_anchor_shift:
+                raise RuntimeError(f"{name}: stored vx row violates anchor bound ({peak})")
+            near = int((applied.abs() >= .99 * args.max_anchor_shift).sum())
+            stats[name] = dict(near=near, frames=len(x), fraction=near/len(x), max_shift=peak)
+        metadata["anchor_phases"] = stats
+        print("Loaded phases by fraction within 1% of +/- bound:")
+        for name, stat in sorted(stats.items(), key=lambda item: -item[1]["fraction"]):
+            print(f"{name}: {stat['near']}/{stat['frames']} ({stat['fraction']:.2%}), "
+                  f"max |change|={stat['max_shift']:.7f} m/s")
         for name, tracks in samples.items():
             before = torch.cat([x @ theta-y for x,y in tracks])
             after = torch.cat([x @ result.double()-y for x,y in tracks])
