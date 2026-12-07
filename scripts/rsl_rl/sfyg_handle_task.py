@@ -3,7 +3,13 @@ import math
 from statistics import mean
 
 HANDLE_X_M = .25  # virtual front handle measured from base origin
-LATERAL_CASES = [(site, fy) for fy in (4., -4.) for site in ('center', 'front')]
+SIDE_FORCES = (8., -8.)
+LATERAL_CASES = [(site, fy) for fy in SIDE_FORCES for site in ('center', 'front')]
+WRENCH_SCALE = (40., 40., 5.)  # 2 Nm -> 0.4 rad/s
+COMMAND_BOUNDS = (.3, .3, .4)
+PROBE_COMMANDS = [[0., 0., 0.], [.2, 0., 0.], [-.2, 0., 0.],
+                  [0., .2, 0.], [0., -.2, 0.], [0., 0., .4], [0., 0., -.4],
+                  [0., .2, .4], [0., -.2, -.4]]
 
 
 def side_case(site, fy):
@@ -19,7 +25,8 @@ def sample_wrenches(count, device):
     # 15% idle, 30% longitudinal, 20% center, 20% front, 15% oblique.
     oblique = group >= .85
     fx = torch.where(((group >= .15) & (group < .45)) | oblique, signed(4., 8.), 0.)
-    fy = torch.where(group >= .45, signed(1., 4.), 0.)
+    side_force = torch.where(torch.rand_like(group) < .5, -8., 8.)
+    fy = torch.where(group >= .45, side_force, 0.)
     front = ((group >= .65) & ~oblique) | (oblique & (torch.rand_like(group) < .5))
     return torch.stack((fx, fy, torch.where(front, HANDLE_X_M * fy, 0.)), dim=1)
 
@@ -30,6 +37,8 @@ def configure(cfg):
     from sfyg_active_arm_env import ActiveAction, ActiveEnv, controller
 
     class HandleAction(ActiveAction):
+        wrench_scale = WRENCH_SCALE
+        command_bounds = COMMAND_BOUNDS
         def reset(self, env_ids=None):
             super().reset(env_ids)
             if hasattr(self, 'wrench'):
@@ -71,7 +80,9 @@ def motion(rows):
     hold = [r for r in rows if 5 <= r['time_s'] < 13]
     heading = [r['heading_rad'] for r in rows if 2.999 <= r['time_s'] <= 15.001]
     turn = sum(math.atan2(math.sin(b-a), math.cos(b-a)) for a,b in zip(heading, heading[1:]))
-    return dict(vy=mean(r['velocity'][1] for r in hold),
+    return dict(cmd_vy=mean(r['command'][1] for r in hold),
+                cmd_wz=mean(r['command'][2] for r in hold),
+                vy=mean(r['velocity'][1] for r in hold),
                 wz=mean(r['velocity'][2] for r in hold), yaw_deg=math.degrees(turn))
 
 

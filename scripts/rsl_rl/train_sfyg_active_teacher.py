@@ -24,9 +24,15 @@ def compatible_active_weights(saved, current):
     # The preceding actor used identical features and outputs. Only the downstream
     # execution rule changed. Keep all remaining contract and source checks exact.
     legacy = deepcopy(current)
-    legacy.pop('teacher_vx_execution', None)
     hashes = legacy['implementation_sha256']
-    old_env = previous.get('implementation_sha256', {}).get('sfyg_active_arm_env.py')
+    old_hashes = previous.get('implementation_sha256', {})
+    if old_hashes.get('sfyg_active_arm_core.py') == '23004e760299712b6de24299a95939b6be99fc80a306bd53708b2c3f1f6a997d':
+        hashes['sfyg_active_arm_core.py'] = old_hashes['sfyg_active_arm_core.py']
+    old_env = old_hashes.get('sfyg_active_arm_env.py')
+    if old_env == '273b2770c5281d263a2170acca57b6e73a44286052d599e7caff1723ea948d44':
+        hashes['sfyg_active_arm_env.py'] = old_env
+        return previous == legacy
+    legacy.pop('teacher_vx_execution', None)
     if old_env not in ('d04e90f8d40acf6def5fb0c87df51c43efd16d9d7d11e7909068f531c7fc8e5e',
                        'a7f10ed8c082590180655265cee35ff352cc9b7a29b1e268df40f2b3a5fc36df'):
         return False
@@ -100,7 +106,10 @@ def main(args,app):
             parent_contract.update(contract(term.low_sha, longitudinal))
             parent_contract['environment_settings']['force_bounds'] = longitudinal.force_bounds
             c['handle_x_m'] = handles.HANDLE_X_M
-            c['privilege'] = 'Fx,Fy and task Mz / [40,40,10]; lateral moment about base origin; longitudinal force at payload COM'
+            c['privilege'] = 'Fx,Fy and task Mz / [40,40,5]; lateral moment about base origin; longitudinal force at payload COM'
+            c['command_bounds'] = list(handles.COMMAND_BOUNDS)
+            c['environment_settings']['force_bounds'] = [8.,8.,2.]
+            c['probe_commands'] = handles.PROBE_COMMANDS
             c['reward'] = c['reward'].replace('2*negative_yaw', '12*negative_yaw')
             c['implementation_sha256']['sfyg_handle_task.py'] = hashlib.sha256(Path(handles.__file__).read_bytes()).hexdigest()
         obs,_=env.reset(seed=args.seed)
@@ -218,7 +227,7 @@ def main(args,app):
                     raise ValueError('Checkpoint filename and actual update count differ')
                 actor=ActorCritic(147,177,9,actor_hidden_dims=[128]*3,critic_hidden_dims=[128]*3,activation='elu').to(env.device)
                 actor.load_state_dict(saved['model_state_dict']); actor.eval()
-            cases=([(cmd,j) for cmd in s.probe_commands
+            cases=([(cmd,j) for cmd in c.get('probe_commands',s.probe_commands)
                     for j in (-2,0,1,2,3,4,5,-1)] if actor is None else
                    [(w,-3) for w in ([[fx,0.,0.] for fx in (eval_fx or EVAL_FX)] if args.start_ab else s.evaluation_wrenches)])
             reports=[]
@@ -284,9 +293,11 @@ def main(args,app):
                                     if vector[1]:
                                         vy, wz = result['motion']['vy'], result['motion']['wz']
                                         sign = 1 if vector[1] > 0 else -1
-                                        result['lateral_progress'] = sign*vy > .05
-                                        result['yaw_response'] = sign*wz > .05 if vector[2] else abs(wz) < .05
-                                        result['passed'] &= result['lateral_progress'] and result['yaw_response']
+                                        result['lateral_progress'] = sign*vy > .10
+                                        result['yaw_response'] = sign*wz > .30 if vector[2] else abs(wz) < .05
+                                        cmd_wz = result['motion']['cmd_wz']
+                                        result['yaw_command'] = sign*cmd_wz > .30 if vector[2] else abs(cmd_wz) < .05
+                                        result['passed'] &= all(result[k] for k in ('lateral_progress','yaw_response','yaw_command'))
                                 if s.profile == 'longitudinal' or (handle and vector[1] == 0):
                                     result.update(longitudinal_tracking(data, vector[0]))
                                     if args.start_ab or handle:
@@ -305,14 +316,14 @@ def main(args,app):
             if handle and actor is not None:
                 pairs = handles.paired_report(reports,args.seed)
                 write(out/'paired.json',pairs)
-                for fy in (4.,-4.):
+                for fy in handles.SIDE_FORCES:
                     group = [p for p in pairs if p['fy']==fy]
                     valid = [p for p in group if p['front_minus_center'] is not None]
                     print(f'Fy={fy:+g} N complete pairs {len(valid)}/{len(group)}')
                     for side in ('center','front','front_minus_center'):
                         if valid:
                             print(side, {k:round(sum(p[side][k] for p in valid)/len(valid),5)
-                                         for k in ('vy','wz','yaw_deg')})
+                                         for k in ('cmd_vy','vy','cmd_wz','wz','yaw_deg')})
         if fingerprint(term.low)!=before: raise RuntimeError('Frozen policy changed')
         verify_source(ROOT)
         write(out/'completion.json',dict(completed=True,mode=args.mode,frozen_weights_verified=True,source_core_verified=True))

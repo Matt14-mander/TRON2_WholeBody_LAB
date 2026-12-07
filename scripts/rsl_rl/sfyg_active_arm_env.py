@@ -11,6 +11,8 @@ from sfyg_active_arm_core import ActiveSettings, execute, ROBUST_POLICY_SHA
 
 
 class ActiveAction(TeacherAction):
+    wrench_scale = (40., 40., 10.)
+    command_bounds = None
     def __init__(self,cfg,env):
         if not Path(cfg.low_path).is_dir():
             super().__init__(cfg,env)
@@ -58,13 +60,13 @@ class ActiveAction(TeacherAction):
     def processed_actions(self): return torch.cat((self.command,self.arm_target),-1)
 
     def reference(self):
-        return self.wrench*envelope(self.time(),self.settings)[:,None]/self.command.new_tensor([40.,40.,10.])
+        return self.wrench*envelope(self.time(),self.settings)[:,None]/self.command.new_tensor(self.wrench_scale)
 
     @torch.no_grad()
     def process_actions(self,actions):
         self.previous.copy_(self.raw); self.raw.copy_(actions)
         self.last_arm_target.copy_(self.arm_target)
-        cmd,target = execute(actions,self.arm_target,self.nominal[:,:6],self.limits,self.active)
+        cmd,target = execute(actions,self.arm_target,self.nominal[:,:6],self.limits,self.active,self.command_bounds)
         self.interval_reference.copy_(self.reference())
         if self.cfg.gate_teacher_vx:
             cmd[:, 0].masked_fill_(self.interval_reference[:, 0] == 0, 0.)
@@ -88,7 +90,7 @@ class ActiveAction(TeacherAction):
         self._asset.set_joint_position_target(held,joint_ids=self.hold_ids)
         self._asset.set_joint_velocity_target(torch.zeros_like(held),joint_ids=self.hold_ids)
         self._asset.set_joint_effort_target(torch.zeros_like(held),joint_ids=self.hold_ids)
-        w=self.interval_reference*self.command.new_tensor([40.,40.,10.])
+        w=self.interval_reference*self.command.new_tensor(self.wrench_scale)
         force=torch.zeros_like(w); force[:,:2]=w[:,:2]
         torque=torch.zeros_like(w); torque[:,2]=w[:,2]
         base=self._asset.data.root_quat_w
@@ -165,7 +167,7 @@ class ActiveEnv(TeacherEnv):
         state=super().state()
         t=controller(self); d=t._asset.data
         state.update(arm_q=d.joint_pos[:,t.arm_ids].clone(),arm_dq=d.joint_vel[:,t.arm_ids].clone(),
-                     arm_target=t.arm_target.clone(),applied_wrench=t.interval_reference*t.command.new_tensor([40.,40.,10.]))
+                     arm_target=t.arm_target.clone(),applied_wrench=t.interval_reference*t.command.new_tensor(t.wrench_scale))
         state['force_base']=state['applied_wrench'].clone(); state['force_base'][:,2]=0
         state['torque_base']=torch.zeros_like(state['force_base'])
         state['torque_base'][:,2]=state['applied_wrench'][:,2]

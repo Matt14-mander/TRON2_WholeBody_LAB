@@ -42,11 +42,13 @@ class ActiveSettings:
         return self
 
 
-def execute(raw, previous_target, nominal, limits, settings):
+def execute(raw, previous_target, nominal, limits, settings, command_bounds=None):
     """raw: physical base velocity3 + arm offset6 radians; slew before PD queue."""
     if raw.shape[-1] != 9 or not torch.isfinite(raw).all():
         raise ValueError('Finite raw action9 required')
-    bounds = raw.new_tensor([.3,0.,0.] if settings.profile == 'longitudinal' else [.3,.15,.4])
+    if command_bounds is None:
+        command_bounds = [.3,0.,0.] if settings.profile == 'longitudinal' else [.3,.15,.4]
+    bounds = raw.new_tensor(command_bounds)
     command = torch.maximum(torch.minimum(raw[..., :3], bounds), -bounds)
     desired = nominal + raw[..., 3:].clamp(-settings.amplitude, settings.amplitude)
     desired = torch.maximum(torch.minimum(desired, limits[..., 1]-.01), limits[..., 0]+.01)
@@ -113,7 +115,8 @@ def contract(low_sha, settings):
 
 def validate_probe(report, expected_contract):
     settings = ActiveSettings(**expected_contract.get('settings', {})).validate()
-    required={(tuple(c),j) for c in settings.probe_commands for j in (-2,0,1,2,3,4,5,-1)}
+    commands = expected_contract.get('probe_commands', settings.probe_commands)
+    required={(tuple(c),j) for c in commands for j in (-2,0,1,2,3,4,5,-1)}
     rows=report.get('reports',[])
     seen={(tuple(r.get('case',[])),r.get('joint')) for r in rows}
     if (report.get('contract')!=expected_contract or report.get('simulator')!='isaac'
