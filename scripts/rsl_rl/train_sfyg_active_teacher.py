@@ -245,10 +245,17 @@ def main(args,app):
             if args.mode=='train': export_teacher(runner.alg.actor_critic,out/'exported'/f'model_{args.max_iterations}',c)
         else:
             actor=None
+            gate_mz = False
             if args.mode=='eval':
                 if not args.teacher_checkpoint: raise ValueError('Evaluation requires teacher checkpoint')
                 saved=torch.load(args.teacher_checkpoint,map_location=env.device,weights_only=False)
                 if not compatible_active_weights(saved,c): raise ValueError('Active teacher contract mismatch/development checkpoint')
+                if 'handle_execution' in saved:
+                    from sfyg_handle_execution import RULE, apply_rule
+                    if (not handle or diagnostic or saved['handle_execution'] != RULE or
+                            saved.get('head_training',{}).get('updated_rows') != [1,2]):
+                        raise ValueError('Reference-Mz gate requires a tagged two-row omni teacher evaluation')
+                    gate_mz = True
                 if args.start_ab=='C' and Path(args.teacher_checkpoint).stem != f"model_{saved['iter']}":
                     raise ValueError('Checkpoint filename and actual update count differ')
                 actor=ActorCritic(147,177,9,actor_hidden_dims=[128]*3,critic_hidden_dims=[128]*3,activation='elu').to(env.device)
@@ -280,6 +287,10 @@ def main(args,app):
                             if not app.is_running(): raise RuntimeError('Simulator interrupted')
                             raw=(actor.act_inference(obs['policy']) if actor is not None else
                                  probe_action(step*.02,joint,vector,s).to(env.device).repeat(env.num_envs,1))
+                            if gate_mz:
+                                native = raw
+                                raw = apply_rule(native, term.reference())
+                                settling = term.time() < term.settings.settle
                             if diagnostic in ('zero_wz','zero_wz_vy70'):
                                 raw = raw.clone()
                                 raw[:,2] = 0.
@@ -291,6 +302,15 @@ def main(args,app):
                                 # Same pre-action history as the teacher, excluding privileged wrench.
                                 history = obs['policy'][alive, :144].clone()
                             obs,reward,failed,timeout,info=env.step(raw)
+                            if gate_mz:
+                                state = info['teacher_state']
+                                expected = native[:,1:3].clamp(-native.new_tensor(c['command_bounds'][1:]),
+                                                               native.new_tensor(c['command_bounds'][1:]))
+                                expected[settling] = 0.
+                                expected[:,1].masked_fill_(state['applied_wrench'][:,2] == 0, 0.)
+                                if not torch.equal(state['command'][alive,1:3],expected[alive]):
+                                    raise RuntimeError('Executed vy/wz differs from the specified reference-Mz rule')
+                                state['native_raw_wz'] = native[:,2]
                             if export_labels:
                                 state = info['teacher_state']
                                 command = state['command'][alive, :1]
@@ -350,6 +370,9 @@ def main(args,app):
             report=dict(contract=c,simulator='isaac',mode=args.mode,reports=reports,
                         passed=all(r['passed'] for r in reports),frozen_weights_verified=fingerprint(term.low)==before,
                         hardware_acceptance=False)
+            if gate_mz:
+                report.update(handle_execution=RULE, execution_parent_sha256=saved['execution_parent_sha256'],
+                              executed_vy_wz_verified=True)
             write(out/'evaluation.json',report)
             if handle and actor is not None and not diagnostic:
                 pairs = handles.paired_report(reports,args.seed)
