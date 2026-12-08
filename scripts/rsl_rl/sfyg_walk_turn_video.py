@@ -1,6 +1,7 @@
 """One-env visual check of forward walking through a signed front-handle turn."""
 import csv
 import math
+import time
 
 import numpy as np
 import torch
@@ -11,6 +12,31 @@ from train_sfyg_teacher import warm_camera
 
 def lateral_force(t, sign):
     return sign * 8. * max(0., min(1., (t-6.)/.5, (10.-t)/.5))
+
+
+def step_turn(env,term,actor,obs,t,sign):
+    fy = lateral_force(t,sign)
+    term.wrench[:] = term.wrench.new_tensor([8.,fy,HANDLE_X_M*fy])
+    obs['policy'][:,-3:] = term.reference()
+    return env.step(actor.act_inference(obs['policy']))
+
+
+@torch.inference_mode()
+def view(env,term,actor,seed,app):
+    for direction,sign in (('left',1),('right',-1)):
+        obs,_ = env.reset(seed=seed)
+        print(f'Live: {direction} turn, seed {seed}',flush=True)
+        for step in range(1000):
+            if not app.is_running():
+                raise RuntimeError('Viewer closed before the demo finished')
+            start = time.monotonic()
+            obs,_,failed,timeout,info = step_turn(env,term,actor,obs,step*.02,sign)
+            if step%50 == 0:
+                vx,vy,wz = info['teacher_state']['velocity'][0].tolist()
+                print(f'{direction} t={step*.02:.0f}s vx={vx:+.2f} vy={vy:+.2f} wz={wz:+.2f}',flush=True)
+            if failed[0] or timeout[0]:
+                break
+            time.sleep(max(0.,start+.02-time.monotonic()))
 
 
 @torch.inference_mode()
@@ -33,11 +59,7 @@ def record(env, term, actor, seed, out, app):
                 if not app.is_running():
                     raise RuntimeError('Simulator interrupted')
                 t = step*.02
-                fy = lateral_force(t,sign)
-                term.wrench[:] = term.wrench.new_tensor([8.,fy,HANDLE_X_M*fy])
-                # Refresh just the privileged input for this interval; history is pre-action.
-                obs['policy'][:,-3:] = term.reference()
-                obs,_,failed,timeout,info = env.step(actor.act_inference(obs['policy']))
+                obs,_,failed,timeout,info = step_turn(env,term,actor,obs,t,sign)
                 s = info['teacher_state']
                 wrench,cmd,vel = (s[k][0].tolist() for k in ('applied_wrench','command','velocity'))
                 px,py = s['position'][0,:2].tolist()
