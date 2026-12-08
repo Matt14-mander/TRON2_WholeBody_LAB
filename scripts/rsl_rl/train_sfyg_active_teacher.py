@@ -70,6 +70,7 @@ def main(args,app):
     cfg=ActiveEnvCfg(); cfg.active_settings=asdict(s)
     if handle:
         import sfyg_handle_task as handles
+        import sfyg_calibrated_probe as calibration
         ActiveEnv = handles.configure(cfg)
     cfg.actions.transport.gate_teacher_vx = args.mode != 'probe'
     export_labels = getattr(args, 'export_student_vx', False)
@@ -109,7 +110,7 @@ def main(args,app):
             c['privilege'] = 'Fx,Fy and task Mz / [40,40,5]; lateral moment about base origin; longitudinal force at payload COM'
             c['command_bounds'] = list(handles.COMMAND_BOUNDS)
             c['environment_settings']['force_bounds'] = [8.,8.,2.]
-            c['probe_commands'] = handles.PROBE_COMMANDS
+            c = calibration.calibrated_contract(c)
             c['reward'] = c['reward'].replace('2*negative_yaw', '12*negative_yaw')
             c['implementation_sha256']['sfyg_handle_task.py'] = hashlib.sha256(Path(handles.__file__).read_bytes()).hexdigest()
         obs,_=env.reset(seed=args.seed)
@@ -282,7 +283,9 @@ def main(args,app):
                                             seed=args.seed+episode, wrench_case=vector),
                                        out/'student_vx'/f'case_{case_index}_episode_{episode}.pt')
                         for i,data in enumerate(rows):
-                            result=dict(environment=i,episode=episode,case=vector,joint=joint,**summarize(data,joint not in (-2,-3)))
+                            metrics = (calibration.score(data, vector, joint) if handle and actor is None
+                                       else summarize(data,joint not in (-2,-3)))
+                            result=dict(environment=i,episode=episode,case=vector,joint=joint,**metrics)
                             if actor is not None:
                                 plateau=[r for r in data if 5<=r['time_s']<13]
                                 result['force_tracking_rmse']=[sum((r['velocity'][a]-r['reference'][a])**2 for r in plateau)/max(1,len(plateau)) for a in range(3)]
