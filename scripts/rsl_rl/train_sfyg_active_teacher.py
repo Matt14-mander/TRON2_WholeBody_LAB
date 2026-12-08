@@ -60,6 +60,9 @@ def main(args,app):
     if args.start_ab and args.mode=='train' and not args.teacher_checkpoint:
         raise ValueError('Both fine-tunes require the same parent active teacher checkpoint')
     handle = getattr(args, 'handle_omni', False)
+    diagnostic = getattr(args, 'handle_diagnostic', None)
+    if diagnostic and (not handle or args.mode != 'eval'):
+        raise ValueError('--handle_diagnostic requires --mode eval --handle_omni')
     if handle and (s.profile != 'omni' or (args.mode == 'train' and not args.teacher_checkpoint)):
         raise ValueError('Handle training requires the omni profile and a longitudinal parent')
     if args.teacher_checkpoint and args.mode=='train' and not (args.start_ab or handle):
@@ -72,6 +75,15 @@ def main(args,app):
         import sfyg_handle_task as handles
         import sfyg_calibrated_probe as calibration
         ActiveEnv = handles.configure(cfg)
+        if diagnostic == 'front_right':
+            class TerminalEnv(ActiveEnv):
+                def _reset_idx(self, ids):
+                    tm = getattr(self, 'termination_manager', None)
+                    if tm is not None:
+                        self.end_reasons = {int(i): [n for n in tm.active_terms if bool(tm.get_term(n)[i])]
+                                            for i in ids.tolist()}
+                    super()._reset_idx(ids)
+            ActiveEnv = TerminalEnv
     cfg.actions.transport.gate_teacher_vx = args.mode != 'probe'
     export_labels = getattr(args, 'export_student_vx', False)
     if export_labels and args.mode != 'eval':
@@ -235,6 +247,9 @@ def main(args,app):
             if handle and actor is not None:
                 cases = [(v,-3) for v in ([[0.,0.,0.],[8.,0.,0.],[-8.,0.,0.]] +
                                          [handles.side_case(*case) for case in handles.LATERAL_CASES])]
+            if diagnostic:
+                cases = ([(handles.side_case('front',-8.),-3)] if diagnostic == 'front_right' else
+                         [(handles.side_case('center',fy),-3) for fy in handles.SIDE_FORCES])
             if export_labels:
                 (out/'student_vx').mkdir()
             shared = {0: [], 8: []} if args.start_ab=='C' and saved.get('iter')==5000 else {}
@@ -252,6 +267,11 @@ def main(args,app):
                             if not app.is_running(): raise RuntimeError('Simulator interrupted')
                             raw=(actor.act_inference(obs['policy']) if actor is not None else
                                  probe_action(step*.02,joint,vector,s).to(env.device).repeat(env.num_envs,1))
+                            if diagnostic in ('zero_wz','zero_wz_vy70'):
+                                raw = raw.clone()
+                                raw[:,2] = 0.
+                                if diagnostic == 'zero_wz_vy70':
+                                    raw[:,1] = .70 * raw[:,1].clamp(-.30,.30)
                             if vector[0] in shared and 250 <= step < 650:
                                 shared[vector[0]].append(torch.cat((obs['policy'],raw[:,:1]),1)[alive].cpu())
                             if export_labels:
@@ -271,6 +291,8 @@ def main(args,app):
                             st={k:v.cpu().tolist() for k,v in info['teacher_state'].items()}
                             for i in alive.nonzero().flatten().tolist():
                                 row={k:v[i] for k,v in st.items()}
+                                if diagnostic == 'front_right' and (failed[i] or timeout[i]):
+                                    row['end_reasons'] = env.end_reasons.get(i,[])
                                 row.update(environment=i,episode=episode,case=vector,joint=joint,failed=bool(failed[i]),
                                     arm_tracking_error=max(abs(q-t) for q,t in zip(row['arm_q'],row['arm_target'])),
                                     arm_excursion=max(abs(v) for v in row['arm_error']))
@@ -316,7 +338,7 @@ def main(args,app):
                         passed=all(r['passed'] for r in reports),frozen_weights_verified=fingerprint(term.low)==before,
                         hardware_acceptance=False)
             write(out/'evaluation.json',report)
-            if handle and actor is not None:
+            if handle and actor is not None and not diagnostic:
                 pairs = handles.paired_report(reports,args.seed)
                 write(out/'paired.json',pairs)
                 for fy in handles.SIDE_FORCES:
@@ -341,6 +363,7 @@ if __name__=='__main__':
     p.add_argument('--mode',choices=['probe','train','eval','smoke'],default='probe')
     p.add_argument('--profile',choices=['omni','longitudinal'],default='omni')
     p.add_argument('--handle_omni', action='store_true', help='Center and virtual front-handle pulling curriculum')
+    p.add_argument('--handle_diagnostic', choices=['zero_wz','zero_wz_vy70','front_right'])
     p.add_argument('--low_checkpoint',required=True)
     p.add_argument('--teacher_checkpoint')
     p.add_argument('--start_ab', choices=['A','B','C'],help='Active longitudinal teacher fine-tune / extended evaluation')
