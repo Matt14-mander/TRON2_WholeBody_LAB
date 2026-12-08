@@ -60,11 +60,14 @@ def main(args,app):
     if args.start_ab and args.mode=='train' and not args.teacher_checkpoint:
         raise ValueError('Both fine-tunes require the same parent active teacher checkpoint')
     handle = getattr(args, 'handle_omni', False)
+    scratch_data = getattr(args, 'scratch_prewarm', None)
+    if scratch_data and (args.mode != 'train' or not handle or args.teacher_checkpoint):
+        raise ValueError('--scratch_prewarm requires omni handle training without a teacher checkpoint')
     diagnostic = getattr(args, 'handle_diagnostic', None)
     if diagnostic and (not handle or args.mode != 'eval'):
         raise ValueError('--handle_diagnostic requires --mode eval --handle_omni')
-    if handle and (s.profile != 'omni' or (args.mode == 'train' and not args.teacher_checkpoint)):
-        raise ValueError('Handle training requires the omni profile and a longitudinal parent')
+    if handle and (s.profile != 'omni' or (args.mode == 'train' and not (args.teacher_checkpoint or scratch_data))):
+        raise ValueError('Handle training requires omni and either a longitudinal parent or --scratch_prewarm')
     if args.teacher_checkpoint and args.mode=='train' and not (args.start_ab or handle):
         raise ValueError('Warm-start training requires --start_ab or --handle_omni')
     source_core=verify_source(ROOT)
@@ -143,6 +146,12 @@ def main(args,app):
             sources['sfyg_handle_task.py'] = c['implementation_sha256']['sfyg_handle_task.py']
             rcfg['algorithm'].update(schedule='fixed', learning_rate=5e-5)
             experiment = dict(handle_x_m=handles.HANDLE_X_M, parent=str(args.teacher_checkpoint))
+            if scratch_data:
+                import sfyg_scratch_prewarm
+                dest = out/'sources'/'sfyg_scratch_prewarm.py'
+                shutil.copy2(sfyg_scratch_prewarm.__file__, dest)
+                sources[dest.name] = hashlib.sha256(dest.read_bytes()).hexdigest()
+                experiment.update(parent=None, initialization='random', prewarm_data=str(scratch_data))
         if args.start_ab:
             rcfg['algorithm']['schedule']='fixed'
             dest=out/'sources'/'sfyg_active_start.py'
@@ -191,6 +200,10 @@ def main(args,app):
                         head.bias[1:3].zero_()
             else:
                 initialize_teacher(runner.alg.actor_critic)
+                if scratch_data:
+                    stats = sfyg_scratch_prewarm.fit(runner.alg.actor_critic.actor, Path(scratch_data), c)
+                    write(out/'prewarm.json', stats)
+                    print('[PREWARM]',stats,flush=True)
             low_ids={id(p) for p in term.low.parameters()}
             if any(id(p) in low_ids for group in runner.alg.optimizer.param_groups for p in group['params']):
                 raise RuntimeError('Low-level entered optimizer')
@@ -363,6 +376,8 @@ if __name__=='__main__':
     p.add_argument('--mode',choices=['probe','train','eval','smoke'],default='probe')
     p.add_argument('--profile',choices=['omni','longitudinal'],default='omni')
     p.add_argument('--handle_omni', action='store_true', help='Center and virtual front-handle pulling curriculum')
+    p.add_argument('--scratch_prewarm', metavar='EVAL_DIR',
+                   help='Random upper policy; initialize three velocity rows from recorded histories and calibrated references')
     p.add_argument('--handle_diagnostic', choices=['zero_wz','zero_wz_vy70','front_right'])
     p.add_argument('--low_checkpoint',required=True)
     p.add_argument('--teacher_checkpoint')
