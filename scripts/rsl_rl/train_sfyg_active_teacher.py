@@ -65,6 +65,9 @@ def main(args,app):
     if scratch_data and (args.mode != 'train' or not handle or args.teacher_checkpoint):
         raise ValueError('--scratch_prewarm requires omni handle training without a teacher checkpoint')
     diagnostic = getattr(args, 'handle_diagnostic', None)
+    walk_video = getattr(args,'walk_turn_video',False)
+    if walk_video and not (handle and args.mode=='eval' and args.num_envs==args.episodes==1 and not diagnostic):
+        raise ValueError('--walk_turn_video requires one-env one-episode handle evaluation')
     if diagnostic and (not handle or args.mode != 'eval'):
         raise ValueError('--handle_diagnostic requires --mode eval --handle_omni')
     if handle and (s.profile != 'omni' or (args.mode == 'train' and not (args.teacher_checkpoint or scratch_data))):
@@ -102,7 +105,10 @@ def main(args,app):
     cfg.actions.transport.low_path=str(Path(args.low_checkpoint).resolve())
     cfg.scene.robot.spawn.usd_path=create_payload_asset(cfg.scene.robot.spawn.usd_path,
         out/'robot_payload.usdc',mass=.5,dimensions=(.20,.12,.08),offset=(.15,0.,0.))
-    env=ActiveEnv(cfg=cfg)
+    if walk_video:
+        cfg.viewer.origin_type = 'asset_root'
+        cfg.viewer.asset_name = 'robot'
+    env=ActiveEnv(cfg=cfg,render_mode='rgb_array') if walk_video else ActiveEnv(cfg=cfg)
     runner=None
     try:
         term=controller(env)
@@ -261,6 +267,15 @@ def main(args,app):
                     raise ValueError('Checkpoint filename and actual update count differ')
                 actor=ActorCritic(147,177,9,actor_hidden_dims=[128]*3,critic_hidden_dims=[128]*3,activation='elu').to(env.device)
                 actor.load_state_dict(saved['model_state_dict']); actor.eval()
+                if walk_video:
+                    if gate_mz:
+                        raise ValueError('Walk-turn video expects the native omni teacher')
+                    from sfyg_walk_turn_video import record
+                    record(env,term,actor,args.seed,out,app)
+                    if fingerprint(term.low)!=before:
+                        raise RuntimeError('Frozen policy changed')
+                    write(out/'completion.json',dict(completed=True,mode='walk_turn_video',frozen_weights_verified=True))
+                    return
             cases=([(cmd,j) for cmd in c.get('probe_commands',s.probe_commands)
                     for j in (-2,0,1,2,3,4,5,-1)] if actor is None else
                    [(w,-3) for w in ([[fx,0.,0.] for fx in (eval_fx or EVAL_FX)] if args.start_ab else s.evaluation_wrenches)])
@@ -419,6 +434,7 @@ if __name__=='__main__':
     p.add_argument('--mode',choices=['probe','train','eval','smoke'],default='probe')
     p.add_argument('--profile',choices=['omni','longitudinal'],default='omni')
     p.add_argument('--handle_omni', action='store_true', help='Center and virtual front-handle pulling curriculum')
+    p.add_argument('--walk_turn_video',action='store_true',help='Record forward, front-handle diagonal pull, forward and release')
     p.add_argument('--scratch_prewarm', metavar='EVAL_DIR',
                    help='Random upper policy; initialize three velocity rows from recorded histories and calibrated references')
     p.add_argument('--handle_diagnostic', choices=['zero_wz','zero_wz_vy70','front_right','center_force_sweep'])
@@ -436,7 +452,10 @@ if __name__=='__main__':
     p.add_argument('--save_interval',type=int,default=250)
     p.add_argument('--output_dir',required=True)
     AppLauncher.add_app_launcher_args(p)
-    args=p.parse_args(); launcher=AppLauncher(args); status=0
+    args=p.parse_args()
+    if args.walk_turn_video:
+        args.enable_cameras=True
+    launcher=AppLauncher(args); status=0
     try: main(args,launcher.app)
     except BaseException:
         traceback.print_exc(); status=1
