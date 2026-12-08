@@ -4,6 +4,7 @@ from copy import deepcopy
 from dataclasses import asdict
 import hashlib
 import json
+from statistics import mean
 from pathlib import Path
 import shutil
 import sys
@@ -267,7 +268,10 @@ def main(args,app):
             if handle and actor is not None:
                 cases = [(v,-3) for v in ([[0.,0.,0.],[8.,0.,0.],[-8.,0.,0.]] +
                                          [handles.side_case(*case) for case in handles.LATERAL_CASES])]
-            if diagnostic:
+            if diagnostic == 'center_force_sweep':
+                cases = [(handles.side_case('center', sign*fy),-3)
+                         for fy in (8.,12.,16.) for sign in (1,-1)]
+            elif diagnostic:
                 cases = ([(handles.side_case('front',-8.),-3)] if diagnostic == 'front_right' else
                          [(handles.side_case('center',fy),-3) for fy in handles.SIDE_FORCES])
             if export_labels:
@@ -341,6 +345,11 @@ def main(args,app):
                             metrics = (calibration.score(data, vector, joint) if handle and actor is None
                                        else summarize(data,joint not in (-2,-3)))
                             result=dict(environment=i,episode=episode,case=vector,joint=joint,**metrics)
+                            if diagnostic == 'center_force_sweep':
+                                # Allow one control interval for post-step timestamp alignment.
+                                loaded = [r['applied_wrench'] for r in data if 5.02 < r['time_s'] < 13]
+                                if any(abs(w[1]-vector[1]) > 1e-4 or w[0] or w[2] for w in loaded):
+                                    raise ValueError(f'Unexpected task wrench for center pull {vector}')
                             if actor is not None:
                                 plateau=[r for r in data if 5<=r['time_s']<13]
                                 result['force_tracking_rmse']=[sum((r['velocity'][a]-r['reference'][a])**2 for r in plateau)/max(1,len(plateau)) for a in range(3)]
@@ -374,6 +383,17 @@ def main(args,app):
                 report.update(handle_execution=RULE, execution_parent_sha256=saved['execution_parent_sha256'],
                               executed_vy_wz_verified=True)
             write(out/'evaluation.json',report)
+            if diagnostic == 'center_force_sweep':
+                for label,seed in (('All',None),('Seed 144',144)):
+                    print(label,'Fy complete moving cmd_vy vy wz yaw_deg')
+                    for vector,_ in cases:
+                        group = [r for r in reports if r['case']==vector and
+                                 (seed is None or args.seed+r['episode']==seed)]
+                        good = [r for r in group if r['completed']]
+                        moved = sum(r['lateral_progress'] for r in good)
+                        values = [mean(r['motion'][k] for r in good) for k in ('cmd_vy','vy','wz','yaw_deg')] if good else []
+                        print(f'{vector[1]:+g} N', f'{len(good)}/{len(group)}', f'{moved}/{len(group)}',
+                              *(f'{v:+.4f}' for v in values))
             if handle and actor is not None and not diagnostic:
                 pairs = handles.paired_report(reports,args.seed)
                 write(out/'paired.json',pairs)
@@ -401,7 +421,7 @@ if __name__=='__main__':
     p.add_argument('--handle_omni', action='store_true', help='Center and virtual front-handle pulling curriculum')
     p.add_argument('--scratch_prewarm', metavar='EVAL_DIR',
                    help='Random upper policy; initialize three velocity rows from recorded histories and calibrated references')
-    p.add_argument('--handle_diagnostic', choices=['zero_wz','zero_wz_vy70','front_right'])
+    p.add_argument('--handle_diagnostic', choices=['zero_wz','zero_wz_vy70','front_right','center_force_sweep'])
     p.add_argument('--low_checkpoint',required=True)
     p.add_argument('--teacher_checkpoint')
     p.add_argument('--start_ab', choices=['A','B','C'],help='Active longitudinal teacher fine-tune / extended evaluation')
