@@ -275,7 +275,7 @@ def main(args,app):
                         raise ValueError('Walk-turn video expects the native omni teacher')
                     from sfyg_walk_turn_video import record,view
                     if walk_view:
-                        view(env,term,actor,args.seed,app)
+                        view(env,term,actor,args.seed,app,walk_view)
                     else:
                         record(env,term,actor,args.seed,out,app)
                     if fingerprint(term.low)!=before:
@@ -441,7 +441,8 @@ if __name__=='__main__':
     p.add_argument('--profile',choices=['omni','longitudinal'],default='omni')
     p.add_argument('--handle_omni', action='store_true', help='Center and virtual front-handle pulling curriculum')
     p.add_argument('--walk_turn_video',action='store_true',help='Record forward, front-handle diagonal pull, forward and release')
-    p.add_argument('--walk_turn_view',action='store_true',help='Watch left/right walking turns in the Isaac Sim viewport')
+    p.add_argument('--walk_turn_view',nargs='?',const='forward',choices=['forward','backward'],
+                   help='Watch left/right turns while walking forward or backward in the Isaac Sim viewport')
     p.add_argument('--scratch_prewarm', metavar='EVAL_DIR',
                    help='Random upper policy; initialize three velocity rows from recorded histories and calibrated references')
     p.add_argument('--handle_diagnostic', choices=['zero_wz','zero_wz_vy70','front_right','center_force_sweep'])

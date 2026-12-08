@@ -14,29 +14,42 @@ def lateral_force(t, sign):
     return sign * 8. * max(0., min(1., (t-6.)/.5, (10.-t)/.5))
 
 
-def step_turn(env,term,actor,obs,t,sign):
+def step_turn(env,term,actor,obs,t,sign,fx=8.):
     fy = lateral_force(t,sign)
-    term.wrench[:] = term.wrench.new_tensor([8.,fy,HANDLE_X_M*fy])
+    term.wrench[:] = term.wrench.new_tensor([fx,fy,HANDLE_X_M*fy])
     obs['policy'][:,-3:] = term.reference()
     return env.step(actor.act_inference(obs['policy']))
 
 
 @torch.inference_mode()
-def view(env,term,actor,seed,app):
+def view(env,term,actor,seed,app,travel):
+    fx = -8. if travel == 'backward' else 8.
     for direction,sign in (('left',1),('right',-1)):
         obs,_ = env.reset(seed=seed)
-        print(f'Live: {direction} turn, seed {seed}',flush=True)
+        print(f'Live: {travel}, {direction} turn, seed {seed}',flush=True)
+        turning = []
         for step in range(1000):
             if not app.is_running():
                 raise RuntimeError('Viewer closed before the demo finished')
             start = time.monotonic()
-            obs,_,failed,timeout,info = step_turn(env,term,actor,obs,step*.02,sign)
+            obs,_,failed,timeout,info = step_turn(env,term,actor,obs,step*.02,sign,fx)
+            velocity = info['teacher_state']['velocity'][0]
+            if 325 <= step < 475:
+                turning.append(velocity.clone())
             if step%50 == 0:
                 vx,vy,wz = info['teacher_state']['velocity'][0].tolist()
                 print(f'{direction} t={step*.02:.0f}s vx={vx:+.2f} vy={vy:+.2f} wz={wz:+.2f}',flush=True)
             if failed[0] or timeout[0]:
                 break
             time.sleep(max(0.,start+.02-time.monotonic()))
+        if turning:
+            v = torch.stack(turning)
+            vx,vy,wz = v.mean(0).tolist()
+            both = ((v[:,0]*fx > 0) & (v[:,2]*sign > 0)).sum().item()
+            print(f'{travel} {direction} plateau: frames={len(v)}/150 '
+                  f'vx={vx:+.3f} vy={vy:+.3f} wz={wz:+.3f} '
+                  f'simultaneous requested signs={both}/{len(v)}',flush=True)
+        print(f'{travel} {direction}: steps={step+1}/1000 failed={bool(failed[0])}',flush=True)
 
 
 @torch.inference_mode()
