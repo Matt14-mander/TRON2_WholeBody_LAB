@@ -8,7 +8,11 @@ import numpy as np
 from sfyg_bridge import SFYGBridge, build_xml, named_id, numbers
 
 
-def build_scene_xml(configs, spacing=1., payload_mass=1., friction=.5, grasp_model="weld", layout="side-by-side"):
+def build_scene_xml(configs, spacing=1., payload_mass=1., friction=.5, grasp_model="weld", layout="side-by-side", facing=False, base_grips=False):
+    if base_grips and (not facing or grasp_model != "ball"):
+        raise ValueError("Virtual base grips require facing robots and ball joints")
+    if facing and layout != "leader-follow":
+        raise ValueError("Facing grips require leader-follow layout")
     if grasp_model not in ("weld","ball"):
         raise ValueError("Grasp model must be weld or ball")
     counts = {"side-by-side":2,"leader-follow":2,"sofa":3}
@@ -52,8 +56,12 @@ def build_scene_xml(configs, spacing=1., payload_mass=1., friction=.5, grasp_mod
         base.set("pos",numbers(pos))
         grip = clone.find(f".//body[@name='{prefix}gripper_base_Link']")
         leader = layout != "side-by-side" and index == 0
-        attachment = base if leader else grip
-        offset = "-.22 0 .45" if leader else ".15 0 0"
+        if facing and leader:
+            quat = np.empty(4)
+            mujoco.mju_mulQuat(quat, np.array([0., 0., 0., 1.]), np.array(cfg["root_quat"], float))
+            base.set("quat", numbers(quat))
+        attachment = base if leader and not facing else grip
+        offset = "-.22 0 .45" if leader and not facing else ".15 0 0"
         frame = ET.SubElement(attachment,"body",name=prefix+"grasp_frame",pos=offset)
         ET.SubElement(frame,"site",name=prefix+"grasp_site",size=".015",rgba="1 .3 .1 1")
         # Explicit, massless ideal handle extension; no world support or collision.
@@ -80,7 +88,22 @@ def build_scene_xml(configs, spacing=1., payload_mass=1., friction=.5, grasp_mod
     mujoco.mj_forward(probe,state)
     if layout != "side-by-side":
         from sfyg_team_scene import add_payload
-        add_payload(root,probe,state,len(configs),payload_mass,friction,grasp_model,layout,spacing)
+        add_payload(root,probe,state,len(configs),payload_mass,friction,grasp_model,layout,spacing,facing)
+        if base_grips:
+            # Rigid virtual arms carry the beam at the nominal FK positions.
+            # Preserve the physical beam, its inertia, contacts and free rotations.
+            for i in range(2):
+                name = f"r{i}/base_Link"
+                base = probe.body(name).id
+                frame = probe.body(f"r{i}/grasp_frame").id
+                local = state.xmat[base].reshape(3,3).T @ (state.xpos[frame]-state.xpos[base])
+                rotation = state.xmat[base].reshape(3,3).T @ state.xmat[frame].reshape(3,3)
+                orientation = np.empty(4)
+                mujoco.mju_mat2Quat(orientation, rotation.ravel())
+                site = f"r{i}/virtual_grip"
+                ET.SubElement(root.find(f".//body[@name='{name}']"),"site",name=site,
+                              pos=numbers(local),quat=numbers(orientation),size=".012",rgba=".9 .2 .7 1")
+                root.find(f"./equality/connect[@name='grasp_{i}']").set("site1",site)
         return root,assets,reference,xml_hash
     points = np.array([state.xpos[probe.body(f"r{i}/grasp_frame").id].copy() for i in range(2)])
     orientations = [state.xquat[probe.body(f"r{i}/grasp_frame").id].copy() for i in range(2)]
@@ -156,12 +179,12 @@ class SharedRobot(SFYGBridge):
 
 class CooperativeScene:
     def __init__(self,configs,spacing=1.,payload_mass=1.,friction=.5,delay_steps=None,seed=42,
-                 grasp_model="weld",physics_substeps=1,layout="side-by-side"):
+                 grasp_model="weld",physics_substeps=1,layout="side-by-side",facing=False,base_grips=False):
         if delay_steps is not None and delay_steps not in range(5):
             raise ValueError("Delay must be within 0--4 training physics steps")
         if physics_substeps not in (1,2,4,8):
             raise ValueError("Solver substeps must be 1,2,4 or 8 per training physics tick")
-        root,assets,self.reference,self.xml_hash = build_scene_xml(configs,spacing,payload_mass,friction,grasp_model,layout)
+        root,assets,self.reference,self.xml_hash = build_scene_xml(configs,spacing,payload_mass,friction,grasp_model,layout,facing,base_grips)
         self.layout = layout
         self.grasp_model,self.physics_substeps=grasp_model,physics_substeps
         root.find("option").set("timestep",str(configs[0]["physics_dt"]/physics_substeps))
@@ -195,12 +218,13 @@ class CooperativeScene:
             mujoco.mj_step(self.model,self.data)
 
     def grasp_errors(self):
-        return [float(np.linalg.norm(self.data.xpos[r.frame]-self.data.site_xpos[r.site])) for r in self.robots]
+        return [float(np.linalg.norm(self.data.site_xpos[self.model.eq_obj1id[r.eq]]
+                                     - self.data.site_xpos[r.site])) for r in self.robots]
 
     def grasp_angles(self):
         result=[]
         for r in self.robots:
-            first=self.data.xmat[r.frame].reshape(3,3)
+            first=self.data.site_xmat[self.model.eq_obj1id[r.eq]].reshape(3,3)
             second=self.data.site_xmat[r.site].reshape(3,3)
             result.append(float(np.rad2deg(np.arccos(np.clip((np.trace(first.T@second)-1)/2,-1,1)))))
         return result

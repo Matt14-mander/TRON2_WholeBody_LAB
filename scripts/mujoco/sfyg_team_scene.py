@@ -17,7 +17,7 @@ def placements(layout, spacing):
     raise ValueError('Unknown team layout')
 
 
-def add_payload(root, probe, state, count, mass, friction, grasp, layout, spacing):
+def add_payload(root, probe, state, count, mass, friction, grasp, layout, spacing, facing=False):
     world, equality, contact = (root.find(t) for t in ('worldbody','equality','contact'))
     points = np.array([state.xpos[probe.body(f'r{i}/grasp_frame').id].copy() for i in range(count)])
     orientations = [state.xquat[probe.body(f'r{i}/grasp_frame').id].copy() for i in range(count)]
@@ -57,14 +57,14 @@ def add_payload(root, probe, state, count, mass, friction, grasp, layout, spacin
             fromto=numbers(np.r_[endpoint,local]),mass='0',contype='0',conaffinity='0',rgba='.7 .7 .7 1')
         ET.SubElement(payload,'site',name=f'payload/handle_{i}',pos=numbers(local),
             quat=numbers(orientations[i]),size='.018',rgba='1 .6 .1 1' if i==0 else '.2 .8 1 1')
-        # Leader always uses a rear ball hitch; follower weld is explicit opt-in.
+        # Leader ball joint is at the hand in facing mode, otherwise at the hitch.
         ball = i==0 or grasp=='ball'
         eq = ET.SubElement(equality,'connect' if ball else 'weld',name=f'grasp_{i}',
             site1=f'r{i}/grasp_site',site2=f'payload/handle_{i}',active='false',
             solref='.04 1',solimp='.99 .99 .001')
         if not ball: eq.set('torquescale','.2')
         # Only the local attachment pair is filtered; retain body/leg collisions.
-        for name in (('grasp_frame',) if i==0 else ('gripper_base_Link','gripper1_Link','gripper2_Link')):
+        for name in (('grasp_frame',) if i==0 and not facing else ('gripper_base_Link','gripper1_Link','gripper2_Link')):
             ET.SubElement(contact,'exclude',body1=f'r{i}/{name}',body2='payload')
     for meter in range(-5,31):
         ET.SubElement(world,'geom',name=f'team_mark/{meter}',type='box',pos=f'{meter} 0 .001',
