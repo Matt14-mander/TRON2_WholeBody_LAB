@@ -40,6 +40,20 @@ def compatible_active_weights(saved, current):
     hashes['sfyg_active_arm_env.py'] = old_env
     return previous == legacy
 
+def restore_omni(runner, saved, current, target):
+    step = saved.get('iter', 0)
+    if (saved.get('development_only') or saved.get('sfyg_active_contract') != current
+            or not 0 < step < target or not saved.get('optimizer_state_dict')):
+        raise ValueError('Expected a matching production PPO checkpoint below the cumulative target')
+    runner.alg.actor_critic.load_state_dict(saved['model_state_dict'],strict=True)
+    runner.alg.optimizer.load_state_dict(saved['optimizer_state_dict'])
+    if any(group['lr'] != runner.alg.learning_rate for group in runner.alg.optimizer.param_groups):
+        raise ValueError('Restored optimizer does not match the fixed omni learning rate')
+    runner.current_learning_iteration = step
+    # The generic runner saves using zero-based loop indices. Log completed updates instead.
+    runner.save_interval = target + 1
+
+
 def main(args,app):
     import torch
     from sfyg_active_arm_core import ActiveSettings,contract,probe_action,summarize,ROBUST_CHECKPOINT_SHA,validate_probe
@@ -61,6 +75,13 @@ def main(args,app):
     if args.start_ab and args.mode=='train' and not args.teacher_checkpoint:
         raise ValueError('Both fine-tunes require the same parent active teacher checkpoint')
     handle = getattr(args, 'handle_omni', False)
+    resume = getattr(args, 'resume_omni', False)
+    if resume and not (handle and args.mode=='train' and args.teacher_checkpoint):
+        raise ValueError('--resume_omni requires --mode train --handle_omni --teacher_checkpoint')
+    student = getattr(args,'student_jit',None)
+    if student and (not handle or args.mode!='eval' or args.teacher_checkpoint or args.handle_diagnostic
+                    or args.export_student_vx or args.walk_turn_video or args.walk_turn_view):
+        raise ValueError('--student_jit requires standalone handle evaluation')
     scratch_data = getattr(args, 'scratch_prewarm', None)
     if scratch_data and (args.mode != 'train' or not handle or args.teacher_checkpoint):
         raise ValueError('--scratch_prewarm requires omni handle training without a teacher checkpoint')
@@ -94,7 +115,7 @@ def main(args,app):
                                             for i in ids.tolist()}
                     super()._reset_idx(ids)
             ActiveEnv = TerminalEnv
-    cfg.actions.transport.gate_teacher_vx = args.mode != 'probe'
+    cfg.actions.transport.gate_teacher_vx = args.mode != 'probe' and not student
     export_labels = getattr(args, 'export_student_vx', False)
     if export_labels and args.mode != 'eval':
         raise ValueError('--export_student_vx requires a teacher evaluation')
@@ -156,6 +177,8 @@ def main(args,app):
             sources['sfyg_handle_task.py'] = c['implementation_sha256']['sfyg_handle_task.py']
             rcfg['algorithm'].update(schedule='fixed', learning_rate=5e-5)
             experiment = dict(handle_x_m=handles.HANDLE_X_M, parent=str(args.teacher_checkpoint))
+            if resume:
+                experiment.update(resume=True, target_updates=args.max_iterations)
             if scratch_data:
                 import sfyg_scratch_prewarm
                 dest = out/'sources'/'sfyg_scratch_prewarm.py'
@@ -189,13 +212,19 @@ def main(args,app):
                         float((term.arm_target-term.nominal[:,:6]).square().mean().sqrt()),locs['it'])
                     self.writer.add_scalar('ActiveArm/tracking_rms',
                         float((term._asset.data.joint_pos[:,term.arm_ids]-term.arm_target).square().mean().sqrt()),locs['it'])
+                    if resume and self.updates < args.max_iterations and self.updates % args.save_interval == 0:
+                        self.save(out/f'model_{self.updates}.pt')
                 def save(self,path,infos=None):
                     if fingerprint(term.low)!=before: raise RuntimeError('Frozen low changed')
                     torch.save(dict(model_state_dict=self.alg.actor_critic.state_dict(),
                         optimizer_state_dict=self.alg.optimizer.state_dict(),iter=getattr(self,'updates',0),
                         sfyg_active_contract=c,start_experiment=experiment,development_only=args.mode=='smoke'),path)
             runner=Runner(RslRlVecEnvWrapper(env,clip_actions=None),deepcopy(rcfg),log_dir=str(out),device=args.device)
-            if (args.start_ab or handle) and args.teacher_checkpoint:
+            if resume:
+                saved = torch.load(args.teacher_checkpoint,map_location=env.device,weights_only=False)
+                restore_omni(runner,saved,c,args.max_iterations)
+                print(f'[RESUME] {runner.current_learning_iteration} -> {args.max_iterations} updates',flush=True)
+            elif (args.start_ab or handle) and args.teacher_checkpoint:
                 saved=torch.load(args.teacher_checkpoint,map_location=env.device,weights_only=False)
                 if not compatible_active_weights(saved,parent_contract if handle else c):
                     raise ValueError('Fine-tune parent must match the active longitudinal teacher contract')
@@ -249,14 +278,20 @@ def main(args,app):
             if args.start_ab=='C':
                 sfyg_active_vx.train(runner,term,env,args,out,experiment)
             else:
-                runner.learn(args.max_iterations,init_at_random_ep_len=False)
+                runner.learn(args.max_iterations-runner.current_learning_iteration,init_at_random_ep_len=False)
             if not all(torch.isfinite(p).all() for p in runner.alg.actor_critic.parameters()):
                 raise FloatingPointError('Nonfinite trained actor/critic')
             if args.mode=='train': export_teacher(runner.alg.actor_critic,out/'exported'/f'model_{args.max_iterations}',c)
         else:
             actor=None
             gate_mz = False
-            if args.mode=='eval':
+            if student:
+                manifest = json.loads(Path(student).with_name('training.json').read_text())
+                if (manifest['contract'] != c or
+                        hashlib.sha256(Path(student).read_bytes()).hexdigest() != manifest['jit_sha256']):
+                    raise ValueError('Student checkpoint or execution contract mismatch')
+                actor = torch.jit.load(student,map_location=env.device).eval()
+            elif args.mode=='eval':
                 if not args.teacher_checkpoint: raise ValueError('Evaluation requires teacher checkpoint')
                 saved=torch.load(args.teacher_checkpoint,map_location=env.device,weights_only=False)
                 if not compatible_active_weights(saved,c): raise ValueError('Active teacher contract mismatch/development checkpoint')
@@ -292,6 +327,9 @@ def main(args,app):
             if diagnostic == 'center_force_sweep':
                 cases = [(handles.side_case('center', sign*fy),-3)
                          for fy in (8.,12.,16.) for sign in (1,-1)]
+            elif diagnostic == 'turn_sequences':
+                from sfyg_walk_turn_video import lateral_force
+                cases = [([fx,fy,handles.HANDLE_X_M*fy],-3) for fx in (8.,-8.) for fy in (8.,-8.)]
             elif diagnostic:
                 cases = ([(handles.side_case('front',-8.),-3)] if diagnostic == 'front_right' else
                          [(handles.side_case('center',fy),-3) for fy in handles.SIDE_FORCES])
@@ -310,8 +348,17 @@ def main(args,app):
                         samples=[]
                         for step in range(1000):
                             if not app.is_running(): raise RuntimeError('Simulator interrupted')
-                            raw=(actor.act_inference(obs['policy']) if actor is not None else
-                                 probe_action(step*.02,joint,vector,s).to(env.device).repeat(env.num_envs,1))
+                            if diagnostic == 'turn_sequences':
+                                fy = lateral_force(step*.02, 1 if vector[1]>0 else -1)
+                                term.wrench[:,1] = fy
+                                term.wrench[:,2] = handles.HANDLE_X_M*fy
+                                obs['policy'][:,-3:] = term.reference()
+                            if student:
+                                raw = actor(obs['policy'][:,:144])
+                            elif actor is not None:
+                                raw = actor.act_inference(obs['policy'])
+                            else:
+                                raw = probe_action(step*.02,joint,vector,s).to(env.device).repeat(env.num_envs,1)
                             if gate_mz:
                                 native = raw
                                 raw = apply_rule(native, term.reference())
@@ -403,6 +450,8 @@ def main(args,app):
             if gate_mz:
                 report.update(handle_execution=RULE, execution_parent_sha256=saved['execution_parent_sha256'],
                               executed_vy_wz_verified=True)
+            if student:
+                report.update(controller='student_history144',teacher_vx_gate=False)
             write(out/'evaluation.json',report)
             if diagnostic == 'center_force_sweep':
                 for label,seed in (('All',None),('Seed 144',144)):
@@ -445,9 +494,11 @@ if __name__=='__main__':
                    help='Watch left/right turns while walking forward or backward in the Isaac Sim viewport')
     p.add_argument('--scratch_prewarm', metavar='EVAL_DIR',
                    help='Random upper policy; initialize three velocity rows from recorded histories and calibrated references')
-    p.add_argument('--handle_diagnostic', choices=['zero_wz','zero_wz_vy70','front_right','center_force_sweep'])
+    p.add_argument('--handle_diagnostic', choices=['zero_wz','zero_wz_vy70','front_right','center_force_sweep','turn_sequences'])
     p.add_argument('--low_checkpoint',required=True)
     p.add_argument('--teacher_checkpoint')
+    p.add_argument('--resume_omni',action='store_true',help='Restore full handle PPO checkpoint; max_iterations is cumulative')
+    p.add_argument('--student_jit',help='Evaluate the full history144 student without privileged velocity gates')
     p.add_argument('--start_ab', choices=['A','B','C'],help='Active longitudinal teacher fine-tune / extended evaluation')
     p.add_argument('--probe_report')
     p.add_argument('--num_envs',type=int,default=4)
